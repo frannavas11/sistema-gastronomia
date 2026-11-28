@@ -12,6 +12,8 @@ export type Store = Pick<
   | "theme_colors"
   | "logo_url"
   | "banner_url"
+  | "payment_alias"
+  | "estimated_time"
 >;
 export type Category = Tables<"categories">;
 export type Product = Tables<"products">;
@@ -69,8 +71,17 @@ export interface CartItem {
   subtotal: number;
 }
 
-export type DeliveryType = "delivery" | "take_away";
-export type PaymentMethod = "cash" | "transfer" | "mercadopago";
+export type DeliveryType = "delivery" | "take_away" | "dine_in";
+export type PaymentMethod = "cash" | "transfer" | "mercadopago" | "card";
+
+/** Canal por el que entró el pedido: carta web, mostrador o teléfono. */
+export type OrderOrigin = "web" | "counter" | "phone";
+
+/** Estados del pedido en el flujo opcional de cocina/entrega. */
+export type OrderStatus = "pending" | "preparing" | "ready" | "delivered";
+
+/** Orden del flujo de estados (pending → preparing → ready → delivered). */
+export const ORDER_STATUS_FLOW: OrderStatus[] = ["pending", "preparing", "ready", "delivered"];
 
 /** Respuesta exitosa de POST /api/orders (totales recalculados en el servidor). */
 export interface CreateOrderResponse {

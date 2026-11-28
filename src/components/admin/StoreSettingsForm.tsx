@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   Palette,
   RotateCcw,
+  Landmark,
+  Timer,
 } from "lucide-react";
 import { toast } from "sonner";
 import { updateStoreSettings } from "@/app/admin/actions";
@@ -28,6 +30,8 @@ interface StoreSettingsFormProps {
     logo_url?: string | null;
     banner_url?: string | null;
     theme_colors?: unknown;
+    payment_alias?: string | null;
+    estimated_time?: string | null;
   };
 }
 
@@ -59,6 +63,8 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
   );
   const [logoUrl, setLogoUrl] = useState(store.logo_url || "");
   const [bannerUrl, setBannerUrl] = useState(store.banner_url || "");
+  const [paymentAlias, setPaymentAlias] = useState(store.payment_alias || "");
+  const [estimatedTime, setEstimatedTime] = useState(store.estimated_time || "");
 
   const initialPrimary =
     (store.theme_colors as { primary?: string } | null)?.primary || DEFAULT_PRIMARY;
@@ -116,6 +122,8 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
       logoUrl: logoUrl.trim() || null,
       bannerUrl: bannerUrl.trim() || null,
       primaryColor: normalizeToFullHex(primaryColor),
+      paymentAlias: paymentAlias.trim() || null,
+      estimatedTime: estimatedTime.trim() || null,
     });
 
     if (res.success) {
@@ -236,6 +244,58 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
                 className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 bg-background border border-border rounded-xl text-sm text-text-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface"
               />
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-payment-alias"
+              className="block text-xs font-medium text-text-secondary mb-1"
+            >
+              Alias / CBU para transferencias
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-tertiary">
+                <Landmark className="w-4 h-4" />
+              </div>
+              <input
+                id="settings-payment-alias"
+                type="text"
+                maxLength={60}
+                placeholder="mi.local.mp"
+                value={paymentAlias}
+                onChange={(e) => setPaymentAlias(e.target.value)}
+                className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 bg-background border border-border rounded-xl text-sm text-text-primary font-mono placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface"
+              />
+            </div>
+            <p className="text-[11px] text-text-secondary mt-1">
+              Se muestra en la carta cuando el cliente elige transferencia.
+            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-estimated-time"
+              className="block text-xs font-medium text-text-secondary mb-1"
+            >
+              Demora estimada
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-tertiary">
+                <Timer className="w-4 h-4" />
+              </div>
+              <input
+                id="settings-estimated-time"
+                type="text"
+                maxLength={20}
+                placeholder="30-45 min"
+                value={estimatedTime}
+                onChange={(e) => setEstimatedTime(e.target.value)}
+                className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 bg-background border border-border rounded-xl text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface"
+              />
+            </div>
+            <p className="text-[11px] text-text-secondary mt-1">
+              Aparece en el encabezado de tu carta. Dejalo vacío para ocultarlo.
+            </p>
           </div>
         </div>
       </div>

@@ -47,4 +47,47 @@ export const PAYMENT_LABELS: Record<string, string> = {
   cash: "Efectivo",
   transfer: "Transferencia",
   mercadopago: "Mercado Pago",
+  card: "Débito / Crédito",
 };
+
+export const ORIGIN_LABELS: Record<string, string> = {
+  web: "Web",
+  counter: "Mostrador",
+  phone: "Teléfono",
+};
+
+export const DELIVERY_LABELS: Record<string, string> = {
+  delivery: "Envío",
+  take_away: "Retiro",
+  dine_in: "Mesa",
+};
+
+/** Normaliza el número/nombre de mesa: trim, espacios colapsados y mayúsculas ("  b  2 " → "B 2"). */
+export function normalizeTableNumber(input: string): string {
+  return input.trim().replace(/\s+/g, " ").toLocaleUpperCase("es-AR");
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  pending: "Pendiente",
+  preparing: "En cocina",
+  ready: "Listo / En camino",
+  delivered: "Entregado",
+  confirmed: "Confirmado",
+  cancelled: "Cancelado",
+};
+
+/**
+ * Convierte lo que escribe el usuario en un monto en pesos ("10.000", "10000", "10000,50").
+ * Puntos = miles, coma = decimales (formato AR). Vacío o inválido → null.
+ */
+export function parseAmountInput(raw: string): number | null {
+  const clean = raw.trim().replace(/\$/g, "").replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
+  if (!clean) return null;
+  const value = Number(clean);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** Normaliza texto para búsquedas locales (sin acentos ni mayúsculas). */
+export function normalizeSearch(text: string): string {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+}

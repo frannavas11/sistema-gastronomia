@@ -21,7 +21,7 @@ export const getStoreCatalog = cache(
     const { data: store, error: storeError } = await supabase
       .from("stores")
       .select(
-        "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url",
+        "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url, payment_alias, estimated_time",
       )
       .eq("slug", slug)
       .single();

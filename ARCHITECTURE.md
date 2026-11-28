@@ -4,8 +4,12 @@
 1. **Cero fricción en el local:** El personal atiende por WhatsApp. No obligar a usar un panel para cambiar estados de cocina o envío.
 2. **Honestidad operativa:** No inventar barras de tiempo simuladas para el cliente.
 3. **Persistencia obligatoria:** Todo pedido se guarda primero en Supabase y luego se abre `wa.me`.
-4. **Fuera de alcance (MVP Fase 1):**
-   - POS de mostrador / comandera física.
+4. **Fase 2 — Operación de mostrador (opcional para el local):**
+   - Carga manual de pedidos de mostrador/teléfono (`origin = 'counter' | 'phone'`) desde `/admin/orders`, con precios recalculados en el servidor.
+   - Estados de pedido (`pending` → `preparing` → `ready` → `delivered`), aviso al cliente por `wa.me` e impresión de comanda 80mm. Usarlos es opcional: WhatsApp sigue siendo el canal principal.
+   - Pedidos web en vivo vía Supabase Realtime (con RLS del dueño).
+5. **Fuera de alcance:**
+   - Comandera fiscal / integración con impresoras por driver.
    - Dominios personalizados por local (se usa ruta `/[storeSlug]`).
    - Integración transaccional con pasarelas de pago (Mercado Pago es solo una etiqueta indicativa para transferencia).
    - Simuladores ficticios de progreso de cocina.

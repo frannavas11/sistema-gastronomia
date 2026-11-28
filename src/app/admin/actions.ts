@@ -3,7 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import {
+  insertOrderWithItems,
+  priceOrderItems,
+  validateOrderItemsInput,
+  type OrderItemInput,
+} from "@/lib/orders/pricing";
 import type { Json } from "@/types/supabase";
+import type { OrderStatus } from "@/types/store";
+import { ADMIN_ORDER_SELECT, type AdminOrder } from "@/types/orders";
+import { normalizeTableNumber } from "@/lib/format";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
 type ActionResult<T extends object = object> =
@@ -159,6 +168,10 @@ export async function updateStoreSettings(payload: {
   logoUrl?: string | null;
   bannerUrl?: string | null;
   primaryColor?: string | null;
+  /** Alias/CBU para transferencias. Vacío → null. Sólo se actualiza si viene definido. */
+  paymentAlias?: string | null;
+  /** Tiempo estimado de entrega/retiro (ej. "30-45 min"). Vacío → null. */
+  estimatedTime?: string | null;
 }) {
   return ownerAction(payload.storeId, ["/admin", "/admin/settings"], async ({ db }) => {
     const name = payload.name.trim();
@@ -180,12 +193,31 @@ export async function updateStoreSettings(payload: {
       logo_url?: string | null;
       banner_url?: string | null;
       theme_colors?: Json;
+      payment_alias?: string | null;
+      estimated_time?: string | null;
     } = {
       name,
       phone_whatsapp: phone,
       delivery_cost: payload.deliveryCost,
       min_order_amount: payload.minOrderAmount,
     };
+
+    if (payload.paymentAlias !== undefined) {
+      const alias = typeof payload.paymentAlias === "string" ? payload.paymentAlias.trim() : "";
+      if (alias.length > 60) {
+        throw new Error("El alias de pago no puede superar los 60 caracteres.");
+      }
+      updateData.payment_alias = alias || null;
+    }
+
+    if (payload.estimatedTime !== undefined) {
+      const estimated =
+        typeof payload.estimatedTime === "string" ? payload.estimatedTime.trim() : "";
+      if (estimated.length > 20) {
+        throw new Error("El tiempo estimado no puede superar los 20 caracteres.");
+      }
+      updateData.estimated_time = estimated || null;
+    }
 
     if (payload.logoUrl !== undefined) updateData.logo_url = normalizeImageUrl(payload.logoUrl);
     if (payload.bannerUrl !== undefined) updateData.banner_url = normalizeImageUrl(payload.bannerUrl);
@@ -269,6 +301,235 @@ export async function deleteOrder(storeId: string, orderId: number) {
     const { error } = await db.from("orders").delete().eq("id", orderId).eq("store_id", storeId);
     if (error) throw new Error(`Error al eliminar pedido: ${error.message}`);
     return {};
+  });
+}
+
+const MANUAL_ORIGINS = ["counter", "phone"] as const;
+const DELIVERY_TYPES = ["delivery", "take_away", "dine_in"] as const;
+const MANUAL_PAYMENT_METHODS = ["cash", "transfer", "card"] as const;
+const ORDER_STATUSES: OrderStatus[] = ["pending", "preparing", "ready", "delivered"];
+const MAX_CASH_AMOUNT = 100_000_000;
+const MAX_TABLE_NUMBER_LENGTH = 20;
+
+/**
+ * Alta manual de un pedido desde el panel (mostrador o teléfono).
+ * Precios recalculados en el servidor con `priceOrderItems`. No exige local abierto
+ * ni monto mínimo: el dueño puede cargar lo que quiera para su propio local.
+ */
+export async function createManualOrder(payload: {
+  storeId: string;
+  origin: "counter" | "phone";
+  deliveryType: "delivery" | "take_away" | "dine_in";
+  /** Número de mesa. Obligatorio (1 a 20 caracteres) sólo para 'dine_in'. */
+  tableNumber?: string;
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string | null;
+  paymentMethod: "cash" | "transfer" | "card";
+  cashAmount?: number | null;
+  notes?: string | null;
+  items: OrderItemInput[];
+}) {
+  return ownerAction(payload.storeId, ["/admin/orders", "/admin"], async ({ db }) => {
+    const storeId = payload.storeId;
+
+    if (!DELIVERY_TYPES.includes(payload.deliveryType)) {
+      throw new Error("El tipo de entrega debe ser envío, retiro o mesa.");
+    }
+    const isDelivery = payload.deliveryType === "delivery";
+    const isDineIn = payload.deliveryType === "dine_in";
+
+    let origin: "counter" | "phone";
+    let customerName: string;
+    let customerPhone = "";
+    let deliveryAddress = "";
+    let tableNumber: string | null = null;
+    let paymentMethod: (typeof MANUAL_PAYMENT_METHODS)[number];
+
+    if (isDineIn) {
+      // Mesa: siempre mostrador; el pago se define recién al cobrar (closeTableOrders),
+      // por eso se guarda 'cash' provisorio y se ignora lo que venga del cliente.
+      const table =
+        typeof payload.tableNumber === "string" ? normalizeTableNumber(payload.tableNumber) : "";
+      if (!table) throw new Error("Ingresá el número de mesa.");
+      if (table.length > MAX_TABLE_NUMBER_LENGTH) {
+        throw new Error(
+          `El número de mesa no puede superar los ${MAX_TABLE_NUMBER_LENGTH} caracteres.`,
+        );
+      }
+      tableNumber = table;
+      origin = "counter";
+      customerName = `Mesa ${table}`;
+      paymentMethod = "cash";
+    } else {
+      if (!MANUAL_ORIGINS.includes(payload.origin)) {
+        throw new Error("El origen del pedido no es válido.");
+      }
+      if (!MANUAL_PAYMENT_METHODS.includes(payload.paymentMethod)) {
+        throw new Error("Método de pago no válido.");
+      }
+      origin = payload.origin;
+      paymentMethod = payload.paymentMethod;
+
+      customerName =
+        (typeof payload.customerName === "string" ? payload.customerName.trim() : "") ||
+        "Cliente Mostrador";
+      if (customerName.length > 80) {
+        throw new Error("El nombre del cliente no puede superar los 80 caracteres.");
+      }
+
+      // Retiro: teléfono y dirección se ignoran. Envío: igual que siempre.
+      if (isDelivery) {
+        customerPhone =
+          typeof payload.customerPhone === "string" ? payload.customerPhone.trim() : "";
+        if (customerPhone.length > 30) {
+          throw new Error("El teléfono no puede superar los 30 caracteres.");
+        }
+        if (customerPhone && customerPhone.replace(/\D/g, "").length < 8) {
+          throw new Error("Ingresá un número de teléfono válido (mín. 8 dígitos).");
+        }
+
+        deliveryAddress =
+          typeof payload.deliveryAddress === "string" ? payload.deliveryAddress.trim() : "";
+        if (deliveryAddress.length < 3) {
+          throw new Error("La dirección de entrega es obligatoria para envíos a domicilio.");
+        }
+        if (deliveryAddress.length > 200) {
+          throw new Error("La dirección no puede superar los 200 caracteres.");
+        }
+      }
+    }
+
+    const notes = typeof payload.notes === "string" ? payload.notes.trim() : "";
+    if (notes.length > 500) {
+      throw new Error("Las aclaraciones no pueden superar los 500 caracteres.");
+    }
+
+    validateOrderItemsInput(payload.items);
+    const { processedItems, subtotal } = await priceOrderItems(db, storeId, payload.items);
+
+    let deliveryFee = 0;
+    if (isDelivery) {
+      const { data: storeRow, error: storeError } = await db
+        .from("stores")
+        .select("delivery_cost")
+        .eq("id", storeId)
+        .single();
+      if (storeError || !storeRow) throw new Error("Comercio no encontrado.");
+      deliveryFee = Number(storeRow.delivery_cost ?? 0);
+    }
+    const total = subtotal + deliveryFee;
+
+    let cashAmount: number | null = null;
+    if (
+      !isDineIn &&
+      paymentMethod === "cash" &&
+      payload.cashAmount !== null &&
+      payload.cashAmount !== undefined
+    ) {
+      const parsed = Number(payload.cashAmount);
+      if (!Number.isFinite(parsed) || parsed < total || parsed > MAX_CASH_AMOUNT) {
+        throw new Error("El monto con el que abona debe ser mayor o igual al total.");
+      }
+      cashAmount = parsed;
+    }
+
+    const orderId = await insertOrderWithItems(
+      db,
+      {
+        store_id: storeId,
+        origin,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        delivery_type: payload.deliveryType,
+        delivery_address: isDelivery ? deliveryAddress : null,
+        delivery_fee: deliveryFee,
+        payment_method: paymentMethod,
+        cash_amount: cashAmount,
+        table_number: tableNumber,
+        notes: notes || null,
+        status: "pending",
+        subtotal,
+        total,
+      },
+      processedItems,
+    );
+
+    const { data: order, error: selectError } = await db
+      .from("orders")
+      .select(ADMIN_ORDER_SELECT)
+      .eq("id", orderId)
+      .eq("store_id", storeId)
+      .single();
+    if (selectError || !order) {
+      throw new Error("El pedido se registró pero no se pudo recuperar. Recargá la página.");
+    }
+
+    return { order: order as AdminOrder };
+  });
+}
+
+/**
+ * Cobra una mesa: marca como pagados (y entregados) todos sus pedidos abiertos
+ * (dine_in, sin paid_at, no cancelados) con el método de pago elegido, en un solo update.
+ */
+export async function closeTableOrders(
+  storeId: string,
+  tableNumber: string,
+  paymentMethod: "cash" | "transfer" | "card",
+) {
+  return ownerAction(storeId, ["/admin/orders", "/admin"], async ({ db }) => {
+    const table = typeof tableNumber === "string" ? normalizeTableNumber(tableNumber) : "";
+    if (!table) throw new Error("Ingresá el número de mesa.");
+    if (table.length > MAX_TABLE_NUMBER_LENGTH) {
+      throw new Error(
+        `El número de mesa no puede superar los ${MAX_TABLE_NUMBER_LENGTH} caracteres.`,
+      );
+    }
+    if (!MANUAL_PAYMENT_METHODS.includes(paymentMethod)) {
+      throw new Error("Método de pago no válido.");
+    }
+
+    const paidAt = new Date().toISOString();
+    const { data, error } = await db
+      .from("orders")
+      .update({ paid_at: paidAt, payment_method: paymentMethod, status: "delivered" })
+      .eq("store_id", storeId)
+      .eq("delivery_type", "dine_in")
+      .eq("table_number", table)
+      .is("paid_at", null)
+      .neq("status", "cancelled")
+      .select("id");
+    if (error) throw new Error(`Error al cerrar la mesa: ${error.message}`);
+    if (!data || data.length === 0) {
+      throw new Error("La mesa no tiene pedidos abiertos.");
+    }
+
+    return { closedIds: data.map((row) => row.id), paidAt };
+  });
+}
+
+/** Cambia el estado de un pedido del local (flujo opcional de cocina/entrega). */
+export async function updateOrderStatus(storeId: string, orderId: number, status: OrderStatus) {
+  return ownerAction(storeId, ["/admin/orders", "/admin"], async ({ db }) => {
+    if (!ORDER_STATUSES.includes(status)) {
+      throw new Error("El estado del pedido no es válido.");
+    }
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      throw new Error("El pedido no existe o no pertenece a este comercio.");
+    }
+
+    const { data, error } = await db
+      .from("orders")
+      .update({ status })
+      .eq("id", orderId)
+      .eq("store_id", storeId)
+      .select("id");
+    if (error) throw new Error(`Error al actualizar el estado del pedido: ${error.message}`);
+    if (!data || data.length === 0) {
+      throw new Error("El pedido no existe o no pertenece a este comercio.");
+    }
+    return { status };
   });
 }
 

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Image from "next/image";
-import { Clock, Bike, AlertCircle } from "lucide-react";
+import { Clock, Bike, AlertCircle, Timer } from "lucide-react";
 import { getStoreCatalog } from "@/lib/supabase/queries";
 import { StoreCatalogView } from "@/components/public/StoreCatalogView";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -164,6 +164,14 @@ export default async function StorePage({ params }: PageProps) {
                     {hasDeliveryCost ? formatCurrencyARS(store.delivery_cost!) : "a convenir"}
                   </strong>
                 </span>
+
+                {store.estimated_time && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 text-white border border-white/20 backdrop-blur-md">
+                    <Timer className="w-3.5 h-3.5" />
+                    Demora{" "}
+                    <strong className="font-semibold tabular-nums">{store.estimated_time}</strong>
+                  </span>
+                )}
 
                 {hasMinOrder && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 text-white border border-white/20 backdrop-blur-md">

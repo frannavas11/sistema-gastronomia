@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useId } from "react";
+import { useState, useId, useRef, useEffect } from "react";
 import { Drawer } from "vaul";
 import {
   X,
@@ -14,6 +14,8 @@ import {
   AlertCircle,
   Loader2,
   MessageCircle,
+  Copy,
+  Check,
   type LucideIcon,
 } from "lucide-react";
 import type {
@@ -23,8 +25,8 @@ import type {
   PaymentMethod,
   CreateOrderResponse,
 } from "@/types/store";
-import { buildWhatsAppUrl } from "@/lib/whatsapp";
-import { formatCurrencyARS } from "@/lib/format";
+import { buildWhatsAppUrl, formatChange } from "@/lib/whatsapp";
+import { formatCurrencyARS, parseAmountInput } from "@/lib/format";
 
 interface CheckoutModalProps {
   store: Store;
@@ -127,6 +129,72 @@ function Field({
   );
 }
 
+/** Caja con el alias/CBU del local y botón para copiarlo (Clipboard API con fallback). */
+function PaymentAliasBox({ alias }: { alias: string }) {
+  const [copied, setCopied] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  const markCopied = () => {
+    setCopied(true);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied(false), 2000);
+  };
+
+  const fallbackCopy = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+    try {
+      if (document.execCommand("copy")) markCopied();
+    } catch {
+      // Sin soporte: el texto queda seleccionado para copiarlo a mano.
+    }
+  };
+
+  const handleCopy = async () => {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(alias);
+        markCopied();
+        return;
+      } catch {
+        // Contexto no seguro o permiso denegado → fallback.
+      }
+    }
+    fallbackCopy();
+  };
+
+  return (
+    <div className="mt-3 rounded-2xl bg-surface-2 border border-border p-3.5 flex items-center gap-3">
+      <div className="flex-1 min-w-0">
+        <p className="eyebrow text-text-tertiary">Alias / CBU</p>
+        <input
+          ref={inputRef}
+          readOnly
+          value={alias}
+          aria-label="Alias o CBU del local"
+          onFocus={(e) => e.currentTarget.select()}
+          className="mt-0.5 w-full bg-transparent font-mono text-sm text-text-primary truncate focus:outline-none"
+        />
+      </div>
+      <button
+        type="button"
+        onClick={handleCopy}
+        className="shrink-0 min-h-[44px] px-4 rounded-full border border-border bg-surface text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 hover:border-border-strong transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
+        <span aria-live="polite">{copied ? "Copiado ✓" : "Copiar"}</span>
+      </button>
+    </div>
+  );
+}
+
 export function CheckoutModal({
   store,
   items,
@@ -137,7 +205,7 @@ export function CheckoutModal({
   onRemoveItem,
   onOrderPlaced,
 }: CheckoutModalProps) {
-  const ids = { name: useId(), phone: useId(), address: useId(), notes: useId() };
+  const ids = { name: useId(), phone: useId(), address: useId(), notes: useId(), cash: useId() };
 
   const [deliveryType, setDeliveryType] = useState<DeliveryType>("delivery");
   const [customerName, setCustomerName] = useState("");
@@ -145,6 +213,7 @@ export function CheckoutModal({
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [generalNotes, setGeneralNotes] = useState("");
+  const [cashInput, setCashInput] = useState("");
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -157,12 +226,18 @@ export function CheckoutModal({
   const minOrder = store.min_order_amount || 0;
   const missingForMin = minOrder > 0 ? minOrder - subtotal : 0;
   const isStoreClosed = store.is_open === false;
+  const isCash = paymentMethod === "cash";
+  const cashAmount = isCash ? parseAmountInput(cashInput) : null;
+  const change = cashAmount !== null ? formatChange(total, cashAmount) : null;
 
   const validate = () => {
     const next: Record<string, string> = {};
     if (customerName.trim().length < 2) next.name = "Ingresá tu nombre y apellido.";
     if (customerPhone.replace(/\D/g, "").length < 8) next.phone = "Ingresá un teléfono válido (mín. 8 dígitos).";
     if (isDelivery && deliveryAddress.trim().length < 3) next.address = "Ingresá la dirección de entrega.";
+    if (isCash && cashInput.trim() && (cashAmount === null || cashAmount < total)) {
+      next.cash = `El monto tiene que ser igual o mayor al total (${formatCurrencyARS(total)}).`;
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -191,6 +266,7 @@ export function CheckoutModal({
       delivery_type: deliveryType,
       delivery_address: isDelivery ? deliveryAddress.trim() : null,
       payment_method: paymentMethod,
+      cash_amount: cashAmount,
       notes: generalNotes.trim() || null,
     };
 
@@ -457,6 +533,40 @@ export function CheckoutModal({
                   onChange={setPaymentMethod}
                 />
 
+                {paymentMethod === "transfer" && store.payment_alias && (
+                  <PaymentAliasBox alias={store.payment_alias} />
+                )}
+
+                {isCash && (
+                  <div className="-mt-4">
+                    <Field
+                      id={ids.cash}
+                      label="¿Con cuánto abonás? (para llevar vuelto)"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={12}
+                      value={cashInput}
+                      onChange={(e) => {
+                        setCashInput(e.target.value.replace(/[^\d.,]/g, ""));
+                        if (errors.cash) {
+                          setErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.cash;
+                            return next;
+                          });
+                        }
+                      }}
+                      placeholder={`Ej. ${formatCurrencyARS(Math.ceil(total / 1000) * 1000 || 10000)}`}
+                      error={errors.cash}
+                    />
+                    {change !== null && !errors.cash && (
+                      <p className="mt-1.5 text-xs text-success tabular-nums" aria-live="polite">
+                        Vuelto: <strong className="font-semibold">{formatCurrencyARS(change)}</strong>
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor={ids.notes} className="eyebrow text-text-tertiary">
                     Aclaraciones
@@ -467,7 +577,7 @@ export function CheckoutModal({
                     maxLength={500}
                     value={generalNotes}
                     onChange={(e) => setGeneralNotes(e.target.value)}
-                    placeholder="Timbre 2B, pago con $10.000…"
+                    placeholder="Timbre 2B, sin cebolla…"
                     className="mt-2.5 w-full px-4 py-3 rounded-2xl border border-border bg-background text-sm text-text-primary placeholder:text-text-tertiary placeholder:italic focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface resize-none transition-colors"
                   />
                 </div>

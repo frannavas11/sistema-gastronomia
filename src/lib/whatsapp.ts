@@ -1,5 +1,5 @@
 import { formatCurrencyARS } from "@/lib/format";
-import type { DeliveryType, PaymentMethod, Store, CartItem } from "@/types/store";
+import type { DeliveryType, OrderStatus, PaymentMethod, Store, CartItem } from "@/types/store";
 
 export interface WhatsAppOrderParams {
   orderId: number | string;
@@ -9,6 +9,8 @@ export interface WhatsAppOrderParams {
   delivery_type: DeliveryType;
   delivery_address?: string | null;
   payment_method: PaymentMethod | string;
+  /** Monto con el que abona en efectivo (para informar el vuelto). */
+  cash_amount?: number | null;
   notes?: string | null;
   items: CartItem[] | Array<{
     product_name: string;
@@ -51,7 +53,14 @@ const PAYMENT_LABELS: Record<string, string> = {
   cash: "Efectivo",
   transfer: "Transferencia bancaria",
   mercadopago: "Mercado Pago",
+  card: "Débito / Crédito",
 };
+
+/** Vuelto a entregar: `cash - total` si el efectivo alcanza; si no (o no es válido), null. */
+export function formatChange(total: number, cash: number): number | null {
+  if (!Number.isFinite(total) || !Number.isFinite(cash)) return null;
+  return cash >= total ? cash - total : null;
+}
 
 /**
  * Genera el cuerpo de texto estructurado y formateado para el mensaje de WhatsApp.
@@ -65,6 +74,7 @@ export function formatWhatsAppOrderMessage(params: WhatsAppOrderParams): string 
     delivery_type,
     delivery_address,
     payment_method,
+    cash_amount,
     notes,
     items,
     subtotal,
@@ -76,6 +86,8 @@ export function formatWhatsAppOrderMessage(params: WhatsAppOrderParams): string 
   const deliveryLabel =
     delivery_type === "delivery"
       ? "Envío a domicilio 🛵"
+      : delivery_type === "dine_in"
+      ? "Consumo en el local 🍽️"
       : "Retiro en el local (Take Away) 🏬";
   const paymentLabel = PAYMENT_LABELS[payment_method] || payment_method;
 
@@ -137,6 +149,12 @@ export function formatWhatsAppOrderMessage(params: WhatsAppOrderParams): string 
   // Método de pago y notas
   lines.push(`💳 *Forma de pago:* ${paymentLabel}`);
 
+  if (payment_method === "cash" && typeof cash_amount === "number" && cash_amount > 0) {
+    const change = formatChange(total, cash_amount);
+    const changeText = change !== null ? ` (vuelto: ${formatCurrencyARS(change)})` : "";
+    lines.push(`💵 *Abona con:* ${formatCurrencyARS(cash_amount)}${changeText}`);
+  }
+
   if (notes && notes.trim()) {
     lines.push(`📝 *Aclaraciones generales:* ${notes.trim()}`);
   }
@@ -153,6 +171,49 @@ export function formatWhatsAppOrderMessage(params: WhatsAppOrderParams): string 
 export function buildWhatsAppUrl(params: WhatsAppOrderParams): string {
   const cleanPhone = cleanWhatsAppNumber(params.store.phone_whatsapp);
   const message = formatWhatsAppOrderMessage(params);
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+}
+
+export interface CustomerStatusParams {
+  storeName: string;
+  order: {
+    id: number | string;
+    customer_name: string;
+    customer_phone: string;
+    delivery_type: DeliveryType | string;
+  };
+  status: OrderStatus;
+}
+
+/** Texto del aviso al cliente según el estado del pedido. */
+export function formatCustomerStatusMessage({ storeName, order, status }: CustomerStatusParams): string {
+  const firstName = order.customer_name.trim().split(/\s+/)[0] || "";
+  const greeting = firstName ? `¡Hola ${firstName}!` : "¡Hola!";
+  const signature = `— *${storeName}*`;
+
+  switch (status) {
+    case "pending":
+      return `${greeting} 👋 Recibimos tu pedido #${order.id}. En breve lo empezamos a preparar.\n${signature}`;
+    case "preparing":
+      return `${greeting} 👨‍🍳 Tu pedido #${order.id} ya está en cocina.\n${signature}`;
+    case "ready":
+      if (order.delivery_type === "dine_in") {
+        return `${greeting} ✅ Tu pedido #${order.id} está listo.\n${signature}`;
+      }
+      return order.delivery_type === "delivery"
+        ? `${greeting} 🛵 Tu pedido #${order.id} salió y está en camino.\n${signature}`
+        : `${greeting} ✅ Tu pedido #${order.id} está listo para retirar. ¡Te esperamos!\n${signature}`;
+    case "delivered":
+      return `${greeting} 🙌 ¡Gracias por tu compra! Esperamos que disfrutes tu pedido #${order.id}.\n${signature}`;
+    default:
+      return `${greeting} Te escribimos por tu pedido #${order.id}.\n${signature}`;
+  }
+}
+
+/** Link wa.me al cliente con el aviso del estado del pedido. */
+export function buildCustomerStatusUrl(params: CustomerStatusParams): string {
+  const cleanPhone = cleanWhatsAppNumber(params.order.customer_phone);
+  const message = formatCustomerStatusMessage(params);
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 }
 

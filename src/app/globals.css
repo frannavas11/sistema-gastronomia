@@ -255,3 +255,88 @@ body {
 .safe-bottom {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
+
+/* ─── Ticket de impresión 80mm (comandera térmica) ───────────────────────────
+   Fuera de impresión el contenedor no se ve. Al imprimir sólo queda #print-root.
+   Excepción explícita a la regla de tokens: negro sobre blanco puro para la térmica. */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    width: 72mm;
+    margin: 0 auto;
+    padding: 4mm 0;
+    color: #000;
+    background: #fff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #print-root * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  #print-root .pt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+  }
+
+  #print-root .pt-sep {
+    border-top: 1px dashed #000;
+    margin: 2mm 0;
+  }
+
+  #print-root .pt-box {
+    border: 1.5px solid #000;
+    padding: 1.5mm 2mm;
+    margin: 2mm 0;
+    font-weight: 700;
+  }
+
+  #print-root .pt-center {
+    text-align: center;
+  }
+
+  #print-root .pt-big {
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  #print-root .pt-total {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  #print-root .pt-indent {
+    padding-left: 4mm;
+  }
+
+  #print-root .pt-avoid-break {
+    break-inside: avoid;
+  }
+}

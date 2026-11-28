@@ -99,6 +99,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          cash_amount: number | null
           created_at: string | null
           customer_name: string
           customer_phone: string
@@ -107,13 +108,17 @@ export type Database = {
           delivery_type: string
           id: number
           notes: string | null
+          origin: string
+          paid_at: string | null
           payment_method: string
           status: string | null
           store_id: string
           subtotal: number
+          table_number: string | null
           total: number
         }
         Insert: {
+          cash_amount?: number | null
           created_at?: string | null
           customer_name: string
           customer_phone: string
@@ -122,13 +127,17 @@ export type Database = {
           delivery_type: string
           id?: never
           notes?: string | null
+          origin?: string
+          paid_at?: string | null
           payment_method: string
           status?: string | null
           store_id: string
           subtotal: number
+          table_number?: string | null
           total: number
         }
         Update: {
+          cash_amount?: number | null
           created_at?: string | null
           customer_name?: string
           customer_phone?: string
@@ -137,10 +146,13 @@ export type Database = {
           delivery_type?: string
           id?: never
           notes?: string | null
+          origin?: string
+          paid_at?: string | null
           payment_method?: string
           status?: string | null
           store_id?: string
           subtotal?: number
+          table_number?: string | null
           total?: number
         }
         Relationships: [
@@ -295,12 +307,14 @@ export type Database = {
           banner_url: string | null
           created_at: string | null
           delivery_cost: number | null
+          estimated_time: string | null
           id: string
           is_open: boolean | null
           logo_url: string | null
           min_order_amount: number | null
           name: string
           owner_id: string
+          payment_alias: string | null
           phone_whatsapp: string
           slug: string
           theme_colors: Json | null
@@ -310,12 +324,14 @@ export type Database = {
           banner_url?: string | null
           created_at?: string | null
           delivery_cost?: number | null
+          estimated_time?: string | null
           id?: string
           is_open?: boolean | null
           logo_url?: string | null
           min_order_amount?: number | null
           name: string
           owner_id: string
+          payment_alias?: string | null
           phone_whatsapp: string
           slug: string
           theme_colors?: Json | null
@@ -325,12 +341,14 @@ export type Database = {
           banner_url?: string | null
           created_at?: string | null
           delivery_cost?: number | null
+          estimated_time?: string | null
           id?: string
           is_open?: boolean | null
           logo_url?: string | null
           min_order_amount?: number | null
           name?: string
           owner_id?: string
+          payment_alias?: string | null
           phone_whatsapp?: string
           slug?: string
           theme_colors?: Json | null
