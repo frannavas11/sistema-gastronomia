@@ -30,6 +30,11 @@ export function QuickPriceEditor({
       toast.error("Ingresá un precio válido.");
       return;
     }
+    // "9.500" en un input numérico se lee como 9,5
+    if (!Number.isInteger(numeric)) {
+      toast.error("Ingresá el precio en pesos enteros, sin puntos ni centavos.");
+      return;
+    }
 
     setLoading(true);
     const result = await updateProductBasePrice(productId, storeId, numeric);
@@ -59,7 +64,7 @@ export function QuickPriceEditor({
         <span className="text-xs font-medium text-text-secondary pl-1">$</span>
         <input
           type="number"
-          step="50"
+          step="1"
           min="0"
           autoFocus
           value={inputValue}

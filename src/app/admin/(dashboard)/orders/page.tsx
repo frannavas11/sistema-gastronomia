@@ -1,4 +1,5 @@
 import { getOwnerContext } from "@/lib/supabase/owner";
+import { resolveOptionGroups } from "@/lib/catalog";
 import { AdminOrdersClient } from "@/components/admin/AdminOrdersClient";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { NOT_CANCELLED_FILTER } from "@/lib/finances";
@@ -79,10 +80,11 @@ export default async function AdminOrdersPage() {
 
   const uncategorized: ProductWithOptions[] = [];
   for (const prod of productsResult.data ?? []) {
-    const product: ProductWithOptions = {
-      ...prod,
-      option_groups: optionGroupsByProduct.get(prod.id) ?? [],
-    };
+    const { optionGroups, isSellable } = resolveOptionGroups(
+      optionGroupsByProduct.get(prod.id) ?? [],
+    );
+    if (!isSellable) continue;
+    const product: ProductWithOptions = { ...prod, option_groups: optionGroups };
     const category = categoryMap.get(prod.category_id);
     if (category) category.products.push(product);
     else uncategorized.push(product);

@@ -219,7 +219,7 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
               <input
                 type="number"
                 min="0"
-                step="50"
+                step="1"
                 value={deliveryCost}
                 onChange={(e) => setDeliveryCost(e.target.value)}
                 className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 bg-background border border-border rounded-xl text-sm text-text-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface"
@@ -238,7 +238,7 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
               <input
                 type="number"
                 min="0"
-                step="100"
+                step="1"
                 value={minOrder}
                 onChange={(e) => setMinOrder(e.target.value)}
                 className="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 bg-background border border-border rounded-xl text-sm text-text-primary tabular-nums focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface"

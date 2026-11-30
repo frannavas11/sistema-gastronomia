@@ -195,11 +195,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "product_option_groups_product_id_fkey"
-            columns: ["product_id"]
+            foreignKeyName: "product_option_groups_product_store_fkey"
+            columns: ["product_id", "store_id"]
             isOneToOne: false
             referencedRelation: "products"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "store_id"]
           },
           {
             foreignKeyName: "product_option_groups_store_id_fkey"
@@ -287,11 +287,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "products_category_id_fkey"
-            columns: ["category_id"]
+            foreignKeyName: "products_category_store_fkey"
+            columns: ["category_id", "store_id"]
             isOneToOne: false
             referencedRelation: "categories"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "store_id"]
           },
           {
             foreignKeyName: "products_store_id_fkey"

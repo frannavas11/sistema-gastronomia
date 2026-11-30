@@ -278,7 +278,7 @@ export function CreateProductModal({
                       type="number"
                       required
                       min="0"
-                      step="50"
+                      step="1"
                       placeholder="Ej. 9500"
                       value={basePrice}
                       onChange={(e) => setBasePrice(e.target.value)}

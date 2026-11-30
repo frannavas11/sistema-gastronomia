@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   SlidersHorizontal,
   X,
@@ -68,6 +69,29 @@ export function ProductOptionsManagerModal({
   const [newItemPrice, setNewItemPrice] = useState("");
   const [creatingItem, setCreatingItem] = useState(false);
 
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Escape, bloqueo de scroll, foco inicial y restauración del foco
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panelRef.current?.focus();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [isOpen]);
+
   const loadGroups = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -118,6 +142,10 @@ export function ProductOptionsManagerModal({
         setNewGroupMaxSelectable("");
         setShowAddGroup(false);
         await loadGroups();
+        // Un grupo sin opciones no sirve: se abre directo el alta de la primera
+        setNewItemName("");
+        setNewItemPrice("");
+        setActiveAddItemGroupId(res.group.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");
@@ -227,13 +255,16 @@ export function ProductOptionsManagerModal({
         <span>Opciones</span>
       </button>
 
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-fade"
-        >
-          <div className="relative w-full max-w-2xl bg-surface border border-border rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden text-text-primary">
+      {isOpen && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-fade">
+          <div
+            ref={panelRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="relative w-full max-w-2xl bg-surface border border-border rounded-2xl shadow-xl flex flex-col max-h-[90vh] overflow-hidden text-text-primary focus:outline-none"
+          >
             {/* Header */}
             <div className="flex items-center justify-between p-5 border-b border-border">
               <div className="flex items-center gap-3">
@@ -241,7 +272,7 @@ export function ProductOptionsManagerModal({
                   <Layers className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-text-primary">
+                  <h3 id={titleId} className="text-base font-bold text-text-primary">
                     Opciones y Variantes
                   </h3>
                   <p className="text-xs text-text-secondary truncate max-w-sm">
@@ -253,7 +284,8 @@ export function ProductOptionsManagerModal({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="w-8 h-8 rounded-lg hover:bg-surface-2 text-text-tertiary hover:text-text-primary flex items-center justify-center transition-colors"
+                aria-label="Cerrar"
+                className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-surface-2 text-text-tertiary hover:text-text-primary flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -349,6 +381,14 @@ export function ProductOptionsManagerModal({
                         </div>
                       </div>
 
+                      {!group.items.some((item) => item.is_available) && (
+                        <p className="p-3 rounded-lg bg-warning-soft border border-warning-border text-warning-fg text-xs">
+                          {group.is_required
+                            ? "Es obligatorio y no tiene opciones disponibles: el producto aparece agotado en la carta."
+                            : "No se muestra en la carta hasta que tenga al menos una opción disponible."}
+                        </p>
+                      )}
+
                       {/* Formulario para agregar ítem a este grupo */}
                       {activeAddItemGroupId === group.id && (
                         <form
@@ -359,6 +399,8 @@ export function ProductOptionsManagerModal({
                             <input
                               type="text"
                               required
+                              autoFocus
+                              aria-label="Nombre de la opción"
                               placeholder="Nombre de la opción (ej. Cheddar)"
                               value={newItemName}
                               onChange={(e) => setNewItemName(e.target.value)}
@@ -369,7 +411,8 @@ export function ProductOptionsManagerModal({
                             <input
                               type="number"
                               min="0"
-                              step="50"
+                              step="1"
+                              aria-label="Precio extra en pesos"
                               placeholder="Precio extra ($)"
                               value={newItemPrice}
                               onChange={(e) => setNewItemPrice(e.target.value)}
@@ -400,11 +443,7 @@ export function ProductOptionsManagerModal({
                       )}
 
                       {/* Lista de Opciones del Grupo */}
-                      {group.items.length === 0 ? (
-                        <p className="text-xs text-text-tertiary italic pl-1">
-                          No hay opciones en este grupo todavía. Hacé clic en &ldquo;Agregar opción&rdquo;.
-                        </p>
-                      ) : (
+                      {group.items.length > 0 && (
                         <div className="divide-y divide-border rounded-lg bg-surface border border-border overflow-hidden">
                           {group.items.map((item) => (
                             <div
@@ -574,7 +613,8 @@ export function ProductOptionsManagerModal({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

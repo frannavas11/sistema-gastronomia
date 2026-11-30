@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { resolveOptionGroups } from "@/lib/catalog";
 import { createClient } from "./server";
 import { isStoreAvailable } from "@/lib/subscription";
 import type {
@@ -128,9 +129,13 @@ export const getStoreCatalog = cache(
     const uncategorizedProducts: ProductWithOptions[] = [];
 
     for (const prod of rawProducts) {
+      const { optionGroups, isSellable } = resolveOptionGroups(
+        optionGroupsByProduct.get(prod.id) ?? [],
+      );
       const productWithOptions: ProductWithOptions = {
         ...prod,
-        option_groups: optionGroupsByProduct.get(prod.id) ?? [],
+        is_available: isSellable ? prod.is_available : false,
+        option_groups: optionGroups,
       };
 
       const category = categoryMap.get(prod.category_id);
