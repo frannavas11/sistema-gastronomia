@@ -790,7 +790,7 @@ export async function updateProduct(payload: {
   });
 }
 
-/** Elimina un producto del menú y limpia sus referencias de forma segura. Acepta (productId) o (productId, storeId). */
+/** Elimina un producto del local. Acepta (productId) o (productId, storeId). */
 export async function deleteProduct(
   productIdOrPayload: string | { productId: string; storeId?: string },
   maybeStoreId?: string,
@@ -820,33 +820,18 @@ export async function deleteProduct(
   }
 
   return ownerAction(storeId, ["/admin/menu"], async ({ db }) => {
-    // 1. Eliminar opciones asociadas al producto para evitar restricciones de FK
-    const { data: groups } = await db
-      .from("product_option_groups")
-      .select("id")
-      .eq("product_id", productId)
-      .eq("store_id", storeId);
-
-    if (groups && groups.length > 0) {
-      const groupIds = groups.map((g) => g.id);
-      await db.from("product_option_items").delete().in("group_id", groupIds);
-      await db.from("product_option_groups").delete().eq("product_id", productId);
-    }
-
-    // 2. Desvincular items de pedidos históricos (order_items.product_id es nullable)
-    await db
-      .from("order_items")
-      .update({ product_id: null })
-      .eq("product_id", productId);
-
-    // 3. Eliminar el producto
-    const { error } = await db
+    // Las FK limpian el resto: opciones e ítems de opciones en cascada, y
+    // order_items.product_id pasa a NULL para conservar el historial de pedidos.
+    const { data: deleted, error } = await db
       .from("products")
       .delete()
       .eq("id", productId)
-      .eq("store_id", storeId);
+      .eq("store_id", storeId)
+      .select("id")
+      .maybeSingle();
 
     if (error) throw new Error(`Error al eliminar producto: ${error.message}`);
+    if (!deleted) throw new Error("Producto no encontrado.");
     return {};
   });
 }
