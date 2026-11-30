@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
-import { deleteOrder, updateOrderStatus } from "@/app/admin/actions";
+import { cancelOrder, deleteOrder, updateOrderStatus } from "@/app/admin/actions";
 import { createClient } from "@/lib/supabase/client";
 import { ADMIN_ORDER_SELECT, type AdminOrder } from "@/types/orders";
 import type { CategoryWithProducts } from "@/types/store";
@@ -285,12 +285,30 @@ export function AdminOrdersClient({
 
   // ─── Acciones ──────────────────────────────────────────────────────────────
   const handleDelete = async (orderId: number) => {
-    const res = await deleteOrder(storeId, orderId);
-    if (res.success) {
-      setOrders((prev) => prev.filter((o) => o.id !== orderId));
-      toast.success(`Pedido #${orderId} eliminado.`);
-    } else {
-      toast.error(res.error);
+    try {
+      const res = await deleteOrder(storeId, orderId);
+      if (res.success) {
+        setOrders((prev) => prev.filter((o) => o.id !== orderId));
+        toast.success(`Pedido #${orderId} eliminado.`);
+      } else {
+        toast.error(res.error);
+      }
+    } catch {
+      toast.error("No hay conexión con el servidor. Intentá de nuevo.");
+    }
+  };
+
+  const handleCancel = async (orderId: number) => {
+    try {
+      const res = await cancelOrder(storeId, orderId);
+      if (res.success) {
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: res.status } : o)));
+        toast.success(`Pedido #${orderId} cancelado.`);
+      } else {
+        toast.error(res.error || "No se pudo cancelar el pedido.");
+      }
+    } catch {
+      toast.error("No hay conexión con el servidor. Intentá de nuevo.");
     }
   };
 
@@ -313,7 +331,10 @@ export function AdminOrdersClient({
     }
 
     if (!ok) {
-      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: previous } : o)));
+      // Sólo si sigue en el estado optimista: pudo cancelarse desde otra caja mientras tanto
+      setOrders((prev) =>
+        prev.map((o) => (o.id === order.id && o.status === next ? { ...o, status: previous } : o)),
+      );
       toast.error(errorMsg);
     }
     setAdvancing((prev) => {
@@ -522,6 +543,7 @@ export function AdminOrdersClient({
                 advancing={advancing.has(order.id)}
                 onAdvance={handleAdvance}
                 onPrint={printOrder}
+                onCancel={handleCancel}
                 onDelete={handleDelete}
               />
             ))}

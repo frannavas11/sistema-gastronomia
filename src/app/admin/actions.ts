@@ -13,6 +13,7 @@ import type { Json } from "@/types/supabase";
 import type { OrderStatus } from "@/types/store";
 import { ADMIN_ORDER_SELECT, type AdminOrder } from "@/types/orders";
 import { normalizeTableNumber } from "@/lib/format";
+import { NOT_CANCELLED_FILTER } from "@/lib/finances";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
 type ActionResult<T extends object = object> =
@@ -498,7 +499,7 @@ export async function closeTableOrders(
       .eq("delivery_type", "dine_in")
       .eq("table_number", table)
       .is("paid_at", null)
-      .neq("status", "cancelled")
+      .or(NOT_CANCELLED_FILTER)
       .select("id");
     if (error) throw new Error(`Error al cerrar la mesa: ${error.message}`);
     if (!data || data.length === 0) {
@@ -509,7 +510,38 @@ export async function closeTableOrders(
   });
 }
 
-/** Cambia el estado de un pedido del local (flujo opcional de cocina/entrega). */
+/** Cancela un pedido sin cobrar. Las condiciones van en el update para que sea atómico. */
+export async function cancelOrder(storeId: string, orderId: number) {
+  return ownerAction(storeId, ["/admin/orders", "/admin", "/admin/finances"], async ({ db }) => {
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      throw new Error("El pedido no existe o no pertenece a este comercio.");
+    }
+
+    const { data, error } = await db
+      .from("orders")
+      .update({ status: "cancelled" })
+      .eq("id", orderId)
+      .eq("store_id", storeId)
+      .is("paid_at", null)
+      .or(NOT_CANCELLED_FILTER)
+      .select("id");
+    if (error) throw new Error(`Error al cancelar el pedido: ${error.message}`);
+    if (!data || data.length === 0) {
+      const { data: existing } = await db
+        .from("orders")
+        .select("status, paid_at")
+        .eq("id", orderId)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      if (existing?.status === "cancelled") throw new Error("El pedido ya está cancelado.");
+      if (existing?.paid_at) throw new Error("El pedido ya fue cobrado: no se puede cancelar.");
+      throw new Error("El pedido no existe o no pertenece a este comercio.");
+    }
+    return { status: "cancelled" as const };
+  });
+}
+
+/** Cambia el estado de un pedido del local (flujo opcional de cocina/entrega). No revive cancelados. */
 export async function updateOrderStatus(storeId: string, orderId: number, status: OrderStatus) {
   return ownerAction(storeId, ["/admin/orders", "/admin"], async ({ db }) => {
     if (!ORDER_STATUSES.includes(status)) {
@@ -524,10 +556,21 @@ export async function updateOrderStatus(storeId: string, orderId: number, status
       .update({ status })
       .eq("id", orderId)
       .eq("store_id", storeId)
+      .or(NOT_CANCELLED_FILTER)
       .select("id");
     if (error) throw new Error(`Error al actualizar el estado del pedido: ${error.message}`);
     if (!data || data.length === 0) {
-      throw new Error("El pedido no existe o no pertenece a este comercio.");
+      const { data: existing } = await db
+        .from("orders")
+        .select("status")
+        .eq("id", orderId)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      throw new Error(
+        existing?.status === "cancelled"
+          ? "El pedido está cancelado: no se puede cambiar su estado."
+          : "El pedido no existe o no pertenece a este comercio.",
+      );
     }
     return { status };
   });

@@ -6,6 +6,7 @@ import {
   Store as StoreIcon,
   MapPin,
   Trash2,
+  Ban,
   MessageCircle,
   Loader2,
   Phone,
@@ -55,6 +56,7 @@ interface OrderTicketProps {
   advancing?: boolean;
   onAdvance: (order: AdminOrder) => void;
   onPrint: (order: AdminOrder) => void;
+  onCancel: (id: number) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
 
@@ -65,14 +67,19 @@ export function OrderTicket({
   advancing = false,
   onAdvance,
   onPrint,
+  onCancel,
   onDelete,
 }: OrderTicketProps) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
     if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    if (cancelTimer.current) clearTimeout(cancelTimer.current);
   }, []);
 
   const status = panelStatus(order.status);
@@ -83,6 +90,8 @@ export function OrderTicket({
   const isDelivery = order.delivery_type === "delivery";
   const isDineIn = order.delivery_type === "dine_in";
   const isPaid = Boolean(order.paid_at);
+  // Cobrado o ya cancelado: no se cancela (el servidor también lo rechaza)
+  const canCancel = !isPaid && status !== "cancelled";
   const deliveryFee = Number(order.delivery_fee ?? 0);
   const phone = order.customer_phone?.trim() ?? "";
   const hasValidPhone = phoneDigits(phone) >= 8;
@@ -118,6 +127,40 @@ export function OrderTicket({
     await onDelete(order.id);
     setDeleting(false);
   };
+
+  const handleCancel = async () => {
+    // Confirmación propia, independiente de la de eliminar
+    if (cancelTimer.current) clearTimeout(cancelTimer.current);
+    if (!confirmingCancel) {
+      setConfirmingCancel(true);
+      cancelTimer.current = setTimeout(() => setConfirmingCancel(false), 4000);
+      return;
+    }
+    setCancelling(true);
+    await onCancel(order.id);
+    setCancelling(false);
+    setConfirmingCancel(false);
+  };
+
+  const deleteButton = (
+    <button
+      type="button"
+      onClick={handleDelete}
+      disabled={deleting || cancelling}
+      className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 ${
+        confirming
+          ? "bg-error-solid text-white"
+          : "text-text-tertiary hover:text-error hover:bg-error-soft"
+      }`}
+    >
+      {deleting ? (
+        <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />
+      ) : (
+        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+      )}
+      {confirming ? "¿Eliminar? Tocá de nuevo" : "Eliminar"}
+    </button>
+  );
 
   return (
     <article
@@ -261,7 +304,7 @@ export function OrderTicket({
             <button
               type="button"
               onClick={() => onAdvance(order)}
-              disabled={advancing}
+              disabled={advancing || cancelling}
               className="w-full min-h-[48px] px-4 rounded-full bg-brand text-brand-contrast text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-brand-dark disabled:opacity-60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
             >
               {advancing ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -290,20 +333,32 @@ export function OrderTicket({
               <Printer className="w-3.5 h-3.5" />
               Imprimir
             </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleting}
-              className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
-                confirming
-                  ? "bg-error-solid text-white"
-                  : "text-text-tertiary hover:text-error hover:bg-error-soft"
-              }`}
-            >
-              {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-              {confirming ? "¿Eliminar? Tocá de nuevo" : "Eliminar"}
-            </button>
+            {!canCancel && deleteButton}
           </div>
+
+          {/* Mitades fijas: al confirmar no se corre ningún botón debajo del dedo */}
+          {canCancel && (
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={handleCancel}
+                disabled={cancelling || advancing || deleting}
+                className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 ${
+                  confirmingCancel
+                    ? "bg-error-solid text-white"
+                    : "text-text-secondary hover:text-error hover:bg-error-soft"
+                }`}
+              >
+                {cancelling ? (
+                  <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                {confirmingCancel ? "¿Cancelar? Tocá de nuevo" : "Cancelar pedido"}
+              </button>
+              {deleteButton}
+            </div>
+          )}
         </footer>
       </div>
     </article>

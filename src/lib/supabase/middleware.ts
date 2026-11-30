@@ -4,7 +4,8 @@ import type { Database } from "@/types/supabase";
 
 /**
  * Middleware de Next.js para gestionar la sesión de Supabase Auth
- * y proteger las rutas administrativas (`/admin/*`).
+ * y proteger las rutas administrativas (`/admin/*` y `/superadmin/*`).
+ * El permiso de superadmin se verifica en cada página y acción con `requireSuperadmin()`.
  */
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -41,9 +42,10 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isLoginPage = pathname.startsWith("/admin/login");
+  const isProtected = pathname.startsWith("/admin") || pathname.startsWith("/superadmin");
 
-  // 1. Redirigir al login si no hay sesión y se intenta acceder a una ruta protegida de /admin
-  if (!user && pathname.startsWith("/admin") && !isLoginPage) {
+  // 1. Redirigir al login si no hay sesión y se intenta acceder a una ruta protegida
+  if (!user && isProtected && !isLoginPage) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin/login";
     const redirectResponse = NextResponse.redirect(url);

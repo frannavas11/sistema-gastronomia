@@ -15,7 +15,7 @@ export const getOwnerContext = cache(async () => {
   const { data: store } = await supabase
     .from("stores")
     .select(
-      "id, name, slug, is_open, phone_whatsapp, delivery_cost, min_order_amount, logo_url, banner_url, theme_colors, payment_alias, estimated_time",
+      "id, name, slug, is_open, phone_whatsapp, delivery_cost, min_order_amount, logo_url, banner_url, theme_colors, payment_alias, estimated_time, is_active, paid_until, plan",
     )
     .eq("owner_id", user.id)
     .maybeSingle();

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ShoppingBag, UtensilsCrossed, Settings, ExternalLink } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, UtensilsCrossed, Settings, ExternalLink, Wallet } from "lucide-react";
 import { motion } from "motion/react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { LogoutButton } from "./LogoutButton";
@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { label: "Resumen", href: "/admin", icon: LayoutDashboard },
   { label: "Pedidos", href: "/admin/orders", icon: ShoppingBag },
   { label: "Menú", href: "/admin/menu", icon: UtensilsCrossed },
+  { label: "Finanzas", href: "/admin/finances", icon: Wallet },
   { label: "Ajustes", href: "/admin/settings", icon: Settings },
 ];
 
@@ -59,7 +60,7 @@ export function AdminSidebar({ userEmail, storeName, storeSlug }: AdminSidebarPr
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-sidebar border-t border-sidebar-border safe-bottom shadow-[0_-8px_24px_rgba(0,0,0,0.18)]"
         style={grainStyle}
       >
-        <div className="flex items-stretch justify-around px-2 pt-1.5">
+        <div className="flex items-stretch justify-around px-1 pt-1.5">
           {NAV_ITEMS.map((item) => {
             const active = isActive(item.href);
             const Icon = item.icon;
@@ -68,7 +69,7 @@ export function AdminSidebar({ userEmail, storeName, storeSlug }: AdminSidebarPr
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-colors ${
+                className={`relative flex-1 min-w-0 min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-colors ${
                   active ? "text-white font-semibold" : "text-white/60 hover:text-white"
                 }`}
               >

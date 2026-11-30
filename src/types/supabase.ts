@@ -309,13 +309,16 @@ export type Database = {
           delivery_cost: number | null
           estimated_time: string | null
           id: string
+          is_active: boolean
           is_open: boolean | null
           logo_url: string | null
           min_order_amount: number | null
           name: string
           owner_id: string
+          paid_until: string | null
           payment_alias: string | null
           phone_whatsapp: string
+          plan: string
           slug: string
           theme_colors: Json | null
           updated_at: string | null
@@ -326,13 +329,16 @@ export type Database = {
           delivery_cost?: number | null
           estimated_time?: string | null
           id?: string
+          is_active?: boolean
           is_open?: boolean | null
           logo_url?: string | null
           min_order_amount?: number | null
           name: string
           owner_id: string
+          paid_until?: string | null
           payment_alias?: string | null
           phone_whatsapp: string
+          plan?: string
           slug: string
           theme_colors?: Json | null
           updated_at?: string | null
@@ -343,13 +349,16 @@ export type Database = {
           delivery_cost?: number | null
           estimated_time?: string | null
           id?: string
+          is_active?: boolean
           is_open?: boolean | null
           logo_url?: string | null
           min_order_amount?: number | null
           name?: string
           owner_id?: string
+          paid_until?: string | null
           payment_alias?: string | null
           phone_whatsapp?: string
+          plan?: string
           slug?: string
           theme_colors?: Json | null
           updated_at?: string | null

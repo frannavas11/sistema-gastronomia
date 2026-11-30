@@ -36,10 +36,13 @@ export interface StoreThemeColors {
   primary?: string;
 }
 
-export interface CatalogData {
-  store: Store;
-  categories: CategoryWithProducts[];
-}
+/** Catálogo de un local activo, o datos mínimos de uno suspendido/vencido (sin carta). */
+export type CatalogData =
+  | { available: true; store: Store; categories: CategoryWithProducts[] }
+  | {
+      available: false;
+      store: Pick<Store, "name" | "logo_url" | "banner_url" | "theme_colors">;
+    };
 
 export interface SelectedOptionItem {
   id: string;

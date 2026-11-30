@@ -1,6 +1,7 @@
 import { getOwnerContext } from "@/lib/supabase/owner";
 import { AdminOrdersClient } from "@/components/admin/AdminOrdersClient";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
+import { NOT_CANCELLED_FILTER } from "@/lib/finances";
 import { ADMIN_ORDER_SELECT } from "@/types/orders";
 import type {
   CategoryWithProducts,
@@ -56,7 +57,7 @@ export default async function AdminOrdersPage() {
       .eq("store_id", store.id)
       .eq("delivery_type", "dine_in")
       .is("paid_at", null)
-      .neq("status", "cancelled")
+      .or(NOT_CANCELLED_FILTER)
       .order("created_at", { ascending: true }),
   ]);
 

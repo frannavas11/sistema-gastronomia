@@ -37,10 +37,71 @@ export function formatDateTimeAR(
   });
 }
 
-/** Inicio del día de hoy en Argentina (UTC-3, sin horario de verano), como ISO. */
-export function startOfTodayARIso(): string {
-  const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: STORE_TIME_ZONE }).format(new Date());
-  return new Date(`${ymd}T00:00:00-03:00`).toISOString();
+const dayKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: STORE_TIME_ZONE,
+});
+
+/** Día en Argentina ("YYYY-MM-DD") de una fecha. */
+export function dayKeyAR(date: string | Date): string {
+  return dayKeyFormatter.format(typeof date === "string" ? new Date(date) : date);
+}
+
+export type FinancePeriod = "today" | "7d" | "30d" | "month";
+
+export const FINANCE_PERIODS: readonly FinancePeriod[] = ["today", "7d", "30d", "month"];
+
+export const FINANCE_PERIOD_LABELS: Record<FinancePeriod, string> = {
+  today: "Hoy",
+  "7d": "7 días",
+  "30d": "30 días",
+  month: "Este mes",
+};
+
+export interface PeriodRange {
+  /** Inicio inclusivo (00:00 AR del primer día). */
+  startIso: string;
+  /** Fin exclusivo (00:00 AR de mañana). */
+  endIso: string;
+  /** Días del período ("YYYY-MM-DD"), del más viejo a hoy. */
+  dayKeys: string[];
+}
+
+/** Valida el período que llega por URL. Inválido → "today". */
+export function parseFinancePeriod(value: unknown): FinancePeriod {
+  return FINANCE_PERIODS.find((period) => period === value) ?? "today";
+}
+
+/** Suma días de calendario a un "YYYY-MM-DD" (en UTC: no depende de la zona del proceso). */
+function addDaysToKey(key: string, days: number): string {
+  const date = new Date(`${key}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Inicio de un día en Argentina (UTC-3, sin horario de verano), como ISO. */
+function startOfDayARIso(key: string): string {
+  return new Date(`${key}T00:00:00-03:00`).toISOString();
+}
+
+/** Rango del período en hora AR: "7d" y "30d" incluyen hoy; "month" va del día 1 a hoy. */
+export function periodRangeAR(period: FinancePeriod, now: Date = new Date()): PeriodRange {
+  const today = dayKeyAR(now);
+  const lengths: Record<FinancePeriod, number> = {
+    today: 1,
+    "7d": 7,
+    "30d": 30,
+    month: Number(today.slice(8)),
+  };
+  const length = lengths[period];
+  const dayKeys = Array.from({ length }, (_, i) => addDaysToKey(today, i - length + 1));
+  return {
+    startIso: startOfDayARIso(dayKeys[0]),
+    endIso: startOfDayARIso(addDaysToKey(today, 1)),
+    dayKeys,
+  };
 }
 
 export const PAYMENT_LABELS: Record<string, string> = {

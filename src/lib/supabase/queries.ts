@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createClient } from "./server";
+import { isStoreAvailable } from "@/lib/subscription";
 import type {
   CatalogData,
   CategoryWithProducts,
@@ -10,6 +11,7 @@ import type {
 
 /**
  * Obtiene los datos del comercio y su catálogo completo (categorías, productos activos y grupos de opciones).
+ * Con la suscripción suspendida o vencida corta antes de traer la carta (`available: false`).
  * Está envuelta en `cache()` de React para que llamadas en `generateMetadata` y en el
  * Server Component de la página compartan la misma ejecución sin repetir consultas a Supabase.
  */
@@ -18,10 +20,10 @@ export const getStoreCatalog = cache(
     const supabase = await createClient();
 
     // 1. Obtener la tienda por su slug (solo campos públicos, excluyendo owner_id por higiene de datos)
-    const { data: store, error: storeError } = await supabase
+    const { data: row, error: storeError } = await supabase
       .from("stores")
       .select(
-        "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url, payment_alias, estimated_time",
+        "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url, payment_alias, estimated_time, is_active, paid_until",
       )
       .eq("slug", slug)
       .single();
@@ -31,9 +33,17 @@ export const getStoreCatalog = cache(
       return null;
     }
 
-    if (!store) {
+    if (!row) {
       console.warn(`[getStoreCatalog] Tienda no encontrada para el slug: "${slug}"`);
       return null;
+    }
+
+    // La suscripción no viaja al cliente: `store` llega a componentes "use client"
+    const { is_active, paid_until, ...store } = row;
+
+    if (!isStoreAvailable({ is_active, paid_until })) {
+      const { name, logo_url, banner_url, theme_colors } = store;
+      return { available: false, store: { name, logo_url, banner_url, theme_colors } };
     }
 
     // 2. Consultar en paralelo: categorías activas, productos activos y modificadores
@@ -147,6 +157,7 @@ export const getStoreCatalog = cache(
     }
 
     return {
+      available: true,
       store,
       categories,
     };

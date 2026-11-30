@@ -25,6 +25,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: "Local no encontrado" };
   }
 
+  if (!catalog.available) {
+    return {
+      title: `${catalog.store.name} | Carta no disponible`,
+      robots: { index: false, follow: false },
+    };
+  }
+
   const { store } = catalog;
   const cover = store.banner_url ?? store.logo_url;
 
@@ -53,10 +60,43 @@ export default async function StorePage({ params }: PageProps) {
     notFound();
   }
 
-  const { store, categories } = catalog;
-  const theme = (store.theme_colors as StoreThemeColors | null) ?? {};
+  const theme = (catalog.store.theme_colors as StoreThemeColors | null) ?? {};
   const primaryColor = theme.primary || "#78232F";
   const contrastTextColor = getContrastTextColor(primaryColor);
+
+  if (!catalog.available) {
+    const { name, logo_url } = catalog.store;
+    return (
+      <main className="paper min-h-screen flex flex-col items-center justify-center p-6 text-center">
+        <style>{`
+          :root {
+            --store-primary: ${primaryColor};
+            --store-primary-contrast: ${contrastTextColor};
+          }
+        `}</style>
+        <div
+          aria-hidden="true"
+          className="relative w-20 h-20 rounded-full overflow-hidden ring-1 ring-border-strong bg-brand text-brand-contrast flex items-center justify-center font-serif text-2xl"
+        >
+          {logo_url ? (
+            <Image src={logo_url} alt="" fill className="object-cover" sizes="80px" />
+          ) : (
+            getStoreInitials(name)
+          )}
+        </div>
+        <p className="mt-6 eyebrow text-brand-fg break-words max-w-full">{name}</p>
+        <h1 className="mt-3 font-serif text-4xl sm:text-6xl text-text-primary tracking-tight text-balance max-w-2xl">
+          Carta temporalmente no disponible
+        </h1>
+        <div className="rule-double w-24 my-8" aria-hidden="true" />
+        <p className="font-serif italic text-lg text-text-secondary max-w-sm">
+          Por el momento no se puede ver la carta ni hacer pedidos online. Probá de nuevo más tarde.
+        </p>
+      </main>
+    );
+  }
+
+  const { store, categories } = catalog;
   const isOpen = store.is_open !== false;
   const hasDeliveryCost = (store.delivery_cost ?? 0) > 0;
   const hasMinOrder = (store.min_order_amount ?? 0) > 0;

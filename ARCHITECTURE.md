@@ -8,7 +8,11 @@
    - Carga manual de pedidos de mostrador/teléfono (`origin = 'counter' | 'phone'`) desde `/admin/orders`, con precios recalculados en el servidor.
    - Estados de pedido (`pending` → `preparing` → `ready` → `delivered`), aviso al cliente por `wa.me` e impresión de comanda 80mm. Usarlos es opcional: WhatsApp sigue siendo el canal principal.
    - Pedidos web en vivo vía Supabase Realtime (con RLS del dueño).
-5. **Fuera de alcance:**
+5. **Fase 3 — Plataforma:**
+   - Suscripción por local (`stores.is_active`, `paid_until`, `plan`). Suspendido o vencido: carta y pedidos web bloqueados; `/admin` sigue operativo. La regla vive únicamente en `src/lib/subscription.ts`.
+   - `/superadmin`: alta de locales, suspensión/renovación y reseteo de contraseñas. Todo pasa por `requireSuperadmin()`.
+   - Finanzas (`src/lib/finances.ts`): venta = pedido no cancelado y, si es de mesa, cobrado. Mesas por `paid_at`, el resto por `created_at`.
+6. **Fuera de alcance:**
    - Comandera fiscal / integración con impresoras por driver.
    - Dominios personalizados por local (se usa ruta `/[storeSlug]`).
    - Integración transaccional con pasarelas de pago (Mercado Pago es solo una etiqueta indicativa para transferencia).
@@ -17,6 +21,7 @@
 ## Reglas de Seguridad Críticas
 - **Recálculo de totales:** Los subtotales y totales se recalculan SIEMPRE en el servidor con los precios vigentes en la DB. Jamás confiar en montos enviados desde el frontend.
 - **Inserción de pedidos:** Los inserts en `orders` y `order_items` los ejecuta únicamente el servidor mediante un Route Handler con `service_role`. El cliente web anónimo nunca escribe directo en esas tablas.
+- **Tabla `stores`:** se escribe únicamente con `service_role` (INSERT/UPDATE/DELETE revocados a `anon` y `authenticated`), para que un dueño no pueda reactivar su propia suscripción.
 - **Políticas RLS:**
   - Lectura pública: únicamente para registros activos (`is_active = true`, `is_available = true`).
   - Escritura: restringida exclusivamente al dueño del local (`owner_id = auth.uid()` en la tabla `stores`).
@@ -32,3 +37,5 @@
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (uso exclusivo en backend/route handlers)
+- `SUPERADMIN_EMAIL` (sólo servidor; vacía = nadie accede a `/superadmin`)
+- `NEXT_PUBLIC_SITE_URL` (URL pública sin barra final para el QR; opcional: si falta se usa el host del request)

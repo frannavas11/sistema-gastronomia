@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { isStoreAvailable } from "@/lib/subscription";
 import { formatCurrencyARS } from "@/lib/format";
 import {
   OrderValidationError,
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
     // 3. Consultar datos y estado del comercio
     const { data: store, error: storeError } = await supabase
       .from("stores")
-      .select("id, name, is_open, delivery_cost, min_order_amount, phone_whatsapp")
+      .select("id, name, is_open, delivery_cost, min_order_amount, phone_whatsapp, is_active, paid_until")
       .eq("id", body.store_id)
       .single();
 
@@ -138,6 +139,14 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "El comercio no existe o no se encuentra disponible." },
         { status: 404 },
+      );
+    }
+
+    // Suscripción suspendida o vencida: no recibe pedidos web
+    if (!isStoreAvailable(store)) {
+      return NextResponse.json(
+        { error: "El local no está disponible en este momento y no recibe pedidos." },
+        { status: 403 },
       );
     }
 

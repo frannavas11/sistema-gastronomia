@@ -3,7 +3,14 @@ import { ArrowUpRight, Bike, Store as StoreIcon } from "lucide-react";
 import { getOwnerContext } from "@/lib/supabase/owner";
 import { StoreStatusToggle } from "@/components/admin/StoreStatusToggle";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
-import { formatCurrencyARS, formatTimeAR, startOfTodayARIso, STORE_TIME_ZONE } from "@/lib/format";
+import { fetchSales, summarizeSales } from "@/lib/finances";
+import {
+  DELIVERY_LABELS,
+  formatCurrencyARS,
+  formatTimeAR,
+  periodRangeAR,
+  STORE_TIME_ZONE,
+} from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -23,10 +30,14 @@ export default async function AdminDashboardPage() {
   const { store, supabase } = await getOwnerContext();
   if (!store) return <NoStoreNotice />;
 
-  const todayIso = startOfTodayARIso();
-  const [productsResult, todayOrdersResult, recentOrdersResult] = await Promise.all([
+  const todayRange = periodRangeAR("today");
+  const [productsResult, todaySales, recentOrdersResult] = await Promise.all([
     supabase.from("products").select("id, is_available, is_active").eq("store_id", store.id),
-    supabase.from("orders").select("total").eq("store_id", store.id).gte("created_at", todayIso),
+    // Mismo criterio que Finanzas. Si falla se muestra "—" en vez de un $0 engañoso.
+    fetchSales(supabase, store.id, todayRange).catch((err: unknown) => {
+      console.error("[admin] Error al consultar las ventas de hoy:", err);
+      return null;
+    }),
     supabase
       .from("orders")
       .select("id, created_at, total, customer_name, delivery_type")
@@ -37,8 +48,7 @@ export default async function AdminDashboardPage() {
 
   const products = (productsResult.data ?? []).filter((p) => p.is_active !== false);
   const availableProducts = products.filter((p) => p.is_available !== false).length;
-  const todayOrders = todayOrdersResult.data ?? [];
-  const todayRevenue = todayOrders.reduce((sum, o) => sum + Number(o.total), 0);
+  const todaySummary = todaySales ? summarizeSales(todaySales, todayRange) : null;
   const recentOrders = recentOrdersResult.data ?? [];
 
   const today = new Date().toLocaleDateString("es-AR", {
@@ -49,8 +59,18 @@ export default async function AdminDashboardPage() {
   });
 
   const stats = [
-    { label: "Pedidos de hoy", value: String(todayOrders.length), note: "registrados desde las 00:00", href: "/admin/orders" },
-    { label: "Facturado hoy", value: formatCurrencyARS(todayRevenue), note: "estimado según pedidos", href: "/admin/orders" },
+    {
+      label: "Pedidos de hoy",
+      value: todaySummary ? String(todaySummary.count) : "—",
+      note: todaySummary ? "sin cancelados ni mesas abiertas" : "no se pudo calcular",
+      href: "/admin/orders",
+    },
+    {
+      label: "Facturado hoy",
+      value: todaySummary ? formatCurrencyARS(todaySummary.total) : "—",
+      note: todaySummary ? "estimado según pedidos" : "no se pudo calcular",
+      href: "/admin/orders",
+    },
     {
       label: "Platos disponibles",
       value: `${availableProducts}/${products.length}`,
@@ -125,7 +145,7 @@ export default async function AdminDashboardPage() {
                     ) : (
                       <StoreIcon className="w-3.5 h-3.5" />
                     )}
-                    {order.delivery_type === "delivery" ? "Envío" : "Retiro"} · {formatTimeAR(order.created_at)} hs
+                    {DELIVERY_LABELS[order.delivery_type] ?? order.delivery_type} · {formatTimeAR(order.created_at)} hs
                   </p>
                 </div>
                 <span className="leader hidden sm:block" aria-hidden="true" />

@@ -1,5 +1,7 @@
 import { getOwnerContext } from "@/lib/supabase/owner";
+import { getSiteUrl } from "@/lib/siteUrl";
 import { StoreSettingsForm } from "@/components/admin/StoreSettingsForm";
+import { StoreQrCard } from "@/components/admin/StoreQrCard";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { LogoutButton } from "@/components/admin/LogoutButton";
 
@@ -8,6 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminSettingsPage() {
   const { store, user } = await getOwnerContext();
   if (!store) return <NoStoreNotice />;
+  const siteUrl = await getSiteUrl();
 
   return (
     <div className="space-y-8 max-w-4xl">
@@ -20,6 +23,8 @@ export default async function AdminSettingsPage() {
       </header>
 
       <StoreSettingsForm store={store} />
+
+      <StoreQrCard slug={store.slug} url={`${siteUrl}/${store.slug}`} />
 
       {/* En mobile el sidebar no tiene "cerrar sesión": queda acá, accesible en todas las pantallas */}
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border pt-6">
