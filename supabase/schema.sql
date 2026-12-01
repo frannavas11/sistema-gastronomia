@@ -36,6 +36,68 @@ SET row_security = off;
 --
 
 --
+-- Name: create_order(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE OR REPLACE FUNCTION public.create_order(p_order jsonb, p_items jsonb) RETURNS bigint
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_id bigint;
+  v_store_id uuid := (p_order ->> 'store_id')::uuid;
+  v_request_id uuid := (p_order ->> 'client_request_id')::uuid;
+BEGIN
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR p_items = '[]'::jsonb THEN
+    RAISE EXCEPTION 'El pedido no tiene ítems';
+  END IF;
+
+  INSERT INTO public.orders (
+    store_id, client_request_id, origin, customer_name, customer_phone, delivery_type,
+    delivery_address, delivery_fee, payment_method, cash_amount, table_number, notes,
+    status, subtotal, total
+  ) VALUES (
+    v_store_id,
+    v_request_id,
+    COALESCE(p_order ->> 'origin', 'web'),
+    p_order ->> 'customer_name',
+    p_order ->> 'customer_phone',
+    p_order ->> 'delivery_type',
+    p_order ->> 'delivery_address',
+    COALESCE((p_order ->> 'delivery_fee')::numeric, 0),
+    p_order ->> 'payment_method',
+    (p_order ->> 'cash_amount')::numeric,
+    p_order ->> 'table_number',
+    p_order ->> 'notes',
+    COALESCE(p_order ->> 'status', 'pending'),
+    (p_order ->> 'subtotal')::numeric,
+    (p_order ->> 'total')::numeric
+  )
+  ON CONFLICT (store_id, client_request_id) WHERE client_request_id IS NOT NULL DO NOTHING
+  RETURNING id INTO v_id;
+
+  -- Reintento de un pedido que ya se registró: se devuelve el original
+  IF v_id IS NULL THEN
+    SELECT o.id INTO STRICT v_id
+    FROM public.orders o
+    WHERE o.store_id = v_store_id AND o.client_request_id = v_request_id;
+    RETURN v_id;
+  END IF;
+
+  INSERT INTO public.order_items (
+    order_id, product_id, product_name, quantity, unit_price, subtotal, selected_options
+  )
+  SELECT v_id, i.product_id, i.product_name, i.quantity, i.unit_price, i.subtotal, i.selected_options
+  FROM jsonb_to_recordset(p_items) AS i(
+    product_id uuid, product_name text, quantity integer,
+    unit_price numeric, subtotal numeric, selected_options jsonb
+  );
+
+  RETURN v_id;
+END
+$$;
+
+--
 -- Name: rls_auto_enable(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -124,6 +186,7 @@ CREATE TABLE public.orders (
     cash_amount numeric,
     table_number text,
     paid_at timestamp with time zone,
+    client_request_id uuid,
     CONSTRAINT orders_delivery_type_check CHECK ((delivery_type = ANY (ARRAY['delivery'::text, 'take_away'::text, 'dine_in'::text]))),
     CONSTRAINT orders_dine_in_table_check CHECK (((delivery_type <> 'dine_in'::text) OR ((table_number IS NOT NULL) AND ((char_length(table_number) >= 1) AND (char_length(table_number) <= 20))))),
     CONSTRAINT orders_origin_check CHECK ((origin = ANY (ARRAY['web'::text, 'counter'::text, 'phone'::text]))),
@@ -237,11 +300,25 @@ ALTER TABLE ONLY public.order_items
     ADD CONSTRAINT order_items_pkey PRIMARY KEY (id);
 
 --
+-- Name: orders orders_amounts_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.orders
+    ADD CONSTRAINT orders_amounts_check CHECK (((subtotal >= (0)::numeric) AND (total >= (0)::numeric) AND (delivery_fee >= (0)::numeric) AND ((cash_amount IS NULL) OR (cash_amount >= (0)::numeric)))) NOT VALID;
+
+--
 -- Name: orders orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.orders
     ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
+
+--
+-- Name: product_option_groups product_option_groups_max_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.product_option_groups
+    ADD CONSTRAINT product_option_groups_max_check CHECK ((max_selectable >= 1)) NOT VALID;
 
 --
 -- Name: product_option_groups product_option_groups_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -258,6 +335,13 @@ ALTER TABLE ONLY public.product_option_items
     ADD CONSTRAINT product_option_items_pkey PRIMARY KEY (id);
 
 --
+-- Name: product_option_items product_option_items_price_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.product_option_items
+    ADD CONSTRAINT product_option_items_price_check CHECK ((price >= (0)::numeric)) NOT VALID;
+
+--
 -- Name: products products_id_store_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -270,6 +354,20 @@ ALTER TABLE ONLY public.products
 
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT products_pkey PRIMARY KEY (id);
+
+--
+-- Name: products products_price_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.products
+    ADD CONSTRAINT products_price_check CHECK ((base_price >= (0)::numeric)) NOT VALID;
+
+--
+-- Name: stores stores_amounts_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.stores
+    ADD CONSTRAINT stores_amounts_check CHECK (((delivery_cost >= (0)::numeric) AND (min_order_amount >= (0)::numeric))) NOT VALID;
 
 --
 -- Name: stores stores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -338,6 +436,12 @@ CREATE INDEX orders_store_created_idx ON public.orders USING btree (store_id, cr
 --
 
 CREATE INDEX orders_store_paid_idx ON public.orders USING btree (store_id, paid_at) WHERE (paid_at IS NOT NULL);
+
+--
+-- Name: orders_store_request_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX orders_store_request_key ON public.orders USING btree (store_id, client_request_id) WHERE (client_request_id IS NOT NULL);
 
 --
 -- Name: orders_store_table_open_idx; Type: INDEX; Schema: public; Owner: -
@@ -455,24 +559,6 @@ CREATE POLICY "Dueño consulta sus pedidos" ON public.orders FOR SELECT USING ((
   WHERE ((stores.id = orders.store_id) AND (stores.owner_id = auth.uid())))));
 
 --
--- Name: categories Lectura pública de categorías activas; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY "Lectura pública de categorías activas" ON public.categories FOR SELECT USING ((is_active = true));
-
---
--- Name: stores Lectura pública de locales; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY "Lectura pública de locales" ON public.stores FOR SELECT USING (true);
-
---
--- Name: products Lectura pública de productos activos; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY "Lectura pública de productos activos" ON public.products FOR SELECT USING ((is_active = true));
-
---
 -- Name: categories; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -501,12 +587,6 @@ CREATE POLICY pog_owner_all ON public.product_option_groups TO authenticated USI
   WHERE ((stores.id = product_option_groups.store_id) AND (stores.owner_id = auth.uid())))));
 
 --
--- Name: product_option_groups pog_public_select; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY pog_public_select ON public.product_option_groups FOR SELECT USING (true);
-
---
 -- Name: product_option_items poi_owner_all; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -517,12 +597,6 @@ CREATE POLICY poi_owner_all ON public.product_option_items TO authenticated USIN
    FROM (public.product_option_groups pog
      JOIN public.stores s ON ((s.id = pog.store_id)))
   WHERE ((pog.id = product_option_items.group_id) AND (s.owner_id = auth.uid())))));
-
---
--- Name: product_option_items poi_public_select; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY poi_public_select ON public.product_option_items FOR SELECT USING (true);
 
 --
 -- Name: product_option_groups; Type: ROW SECURITY; Schema: public; Owner: -
@@ -564,6 +638,13 @@ GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA public TO service_role;
 
 --
+-- Name: FUNCTION create_order(p_order jsonb, p_items jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.create_order(p_order jsonb, p_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_order(p_order jsonb, p_items jsonb) TO service_role;
+
+--
 -- Name: FUNCTION rls_auto_enable(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -575,7 +656,6 @@ GRANT ALL ON FUNCTION public.rls_auto_enable() TO service_role;
 --
 
 GRANT ALL ON TABLE public.categories TO service_role;
-GRANT SELECT ON TABLE public.categories TO anon;
 GRANT SELECT ON TABLE public.categories TO authenticated;
 
 --
@@ -603,7 +683,6 @@ GRANT ALL ON SEQUENCE public.orders_id_seq TO service_role;
 --
 
 GRANT ALL ON TABLE public.product_option_groups TO service_role;
-GRANT SELECT ON TABLE public.product_option_groups TO anon;
 GRANT SELECT ON TABLE public.product_option_groups TO authenticated;
 
 --
@@ -611,7 +690,6 @@ GRANT SELECT ON TABLE public.product_option_groups TO authenticated;
 --
 
 GRANT ALL ON TABLE public.product_option_items TO service_role;
-GRANT SELECT ON TABLE public.product_option_items TO anon;
 GRANT SELECT ON TABLE public.product_option_items TO authenticated;
 
 --
@@ -619,7 +697,6 @@ GRANT SELECT ON TABLE public.product_option_items TO authenticated;
 --
 
 GRANT ALL ON TABLE public.products TO service_role;
-GRANT SELECT ON TABLE public.products TO anon;
 GRANT SELECT ON TABLE public.products TO authenticated;
 
 --
@@ -627,7 +704,6 @@ GRANT SELECT ON TABLE public.products TO authenticated;
 --
 
 GRANT ALL ON TABLE public.stores TO service_role;
-GRANT SELECT ON TABLE public.stores TO anon;
 GRANT SELECT ON TABLE public.stores TO authenticated;
 
 --
@@ -635,8 +711,6 @@ GRANT SELECT ON TABLE public.stores TO authenticated;
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
 
 --
@@ -648,8 +722,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENC
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO service_role;
 
 --
@@ -661,8 +733,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIO
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 
 --
