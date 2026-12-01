@@ -46,6 +46,7 @@ export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps)
       tabIndex={isAvailable ? 0 : -1}
       aria-disabled={!isAvailable || undefined}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return; // Enter en el botón "+"
         if (isAvailable && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onSelect(product);

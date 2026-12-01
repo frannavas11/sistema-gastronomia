@@ -37,16 +37,20 @@ export function QuickPriceEditor({
     }
 
     setLoading(true);
-    const result = await updateProductBasePrice(productId, storeId, numeric);
-
-    if (result.success) {
-      setPrice(numeric);
-      setIsEditing(false);
-      toast.success("Precio actualizado.");
-    } else {
-      toast.error(result.error || "No se pudo actualizar el precio.");
+    try {
+      const result = await updateProductBasePrice(productId, storeId, numeric);
+      if (result.success) {
+        setPrice(numeric);
+        setIsEditing(false);
+        toast.success("Precio actualizado.");
+      } else {
+        toast.error(result.error || "No se pudo actualizar el precio.");
+      }
+    } catch {
+      toast.error("No hay conexión con el servidor. Intentá de nuevo.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -67,6 +71,7 @@ export function QuickPriceEditor({
           step="1"
           min="0"
           autoFocus
+          aria-label="Precio en pesos"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}

@@ -216,6 +216,7 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
                       {/* Precio editable */}
                       <td className="py-3 px-4">
                         <QuickPriceEditor
+                          key={product.base_price}
                           productId={product.id}
                           storeId={storeId}
                           initialPrice={product.base_price}
@@ -225,6 +226,7 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
                       {/* Estado switch Activo/Agotado */}
                       <td className="py-3 px-4">
                         <ProductAvailabilityToggle
+                          key={String(product.is_available)}
                           productId={product.id}
                           storeId={storeId}
                           initialIsAvailable={product.is_available ?? true}

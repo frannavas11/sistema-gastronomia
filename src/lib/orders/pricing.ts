@@ -8,13 +8,19 @@
  * el frontend se ignoran.
  */
 import type { createServiceClient } from "@/lib/supabase/service";
-import type { TablesInsert } from "@/types/supabase";
+import type { Json, TablesInsert } from "@/types/supabase";
 
 export type ServiceClient = ReturnType<typeof createServiceClient>;
 
 export const MAX_ORDER_ITEMS = 50;
 export const MAX_ITEM_NOTES_LENGTH = 150;
 export const MAX_ITEM_QUANTITY = 100;
+const MAX_ITEM_OPTIONS = 30;
+const UUID_REGEX = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_REGEX.test(value);
+}
 
 export interface OrderItemInput {
   product_id: string;
@@ -97,7 +103,7 @@ export function validateOrderItemsInput(items: unknown): asserts items is OrderI
       throw new OrderValidationError("Formato de ítem inválido.");
     }
     const item = raw as Partial<OrderItemInput> & { selected_options?: unknown };
-    if (!item.product_id || typeof item.product_id !== "string") {
+    if (!isUuid(item.product_id)) {
       throw new OrderValidationError("Cada ítem debe tener un product_id válido.");
     }
     const qty = Number(item.quantity);
@@ -119,7 +125,8 @@ export function validateOrderItemsInput(items: unknown): asserts items is OrderI
       (o) => o?.id,
     );
     if (
-      optionIds.some((id) => typeof id !== "string") ||
+      optionIds.length > MAX_ITEM_OPTIONS ||
+      !optionIds.every(isUuid) ||
       new Set(optionIds).size !== optionIds.length
     ) {
       throw new OrderValidationError(
@@ -326,42 +333,22 @@ export async function priceOrderItems(
 }
 
 /**
- * Inserta la orden y sus ítems. Si falla el insert de ítems, borra la orden (rollback manual)
- * para no dejar pedidos vacíos. Devuelve el id del pedido.
+ * Inserta la orden y sus ítems en una transacción (función SQL `create_order`). Con un
+ * `client_request_id` ya usado devuelve el pedido original en vez de duplicarlo.
  */
 export async function insertOrderWithItems(
   db: ServiceClient,
   orderRow: TablesInsert<"orders">,
   processedItems: ProcessedOrderItem[],
 ): Promise<number> {
-  const { data: newOrder, error: orderInsertError } = await db
-    .from("orders")
-    .insert(orderRow)
-    .select("id")
-    .single();
+  const { data: orderId, error } = await db.rpc("create_order", {
+    p_order: orderRow as Json,
+    p_items: processedItems as unknown as Json,
+  });
 
-  if (orderInsertError || !newOrder) {
-    console.error("Error al registrar pedido en orders:", orderInsertError);
+  if (error || typeof orderId !== "number") {
+    console.error("Error al registrar el pedido:", error);
     throw new OrderValidationError("Error al registrar el pedido en la base de datos.", 500);
   }
-
-  const orderItemsToInsert = processedItems.map((item) => ({
-    order_id: newOrder.id,
-    product_id: item.product_id,
-    product_name: item.product_name,
-    quantity: item.quantity,
-    unit_price: item.unit_price,
-    subtotal: item.subtotal,
-    selected_options: item.selected_options,
-  }));
-
-  const { error: itemsInsertError } = await db.from("order_items").insert(orderItemsToInsert);
-
-  if (itemsInsertError) {
-    console.error("Error al registrar ítems en order_items:", itemsInsertError);
-    await db.from("orders").delete().eq("id", newOrder.id).eq("store_id", orderRow.store_id);
-    throw new OrderValidationError("Error al registrar los ítems del pedido.", 500);
-  }
-
-  return newOrder.id;
+  return orderId;
 }

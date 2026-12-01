@@ -20,16 +20,22 @@ export function StoreStatusToggle({ storeId, initialIsOpen }: StoreStatusToggleP
     setLoading(true);
     setIsOpen(next); // optimista
 
-    const result = await toggleStoreOpenStatus(storeId, next);
-    if (!result.success) {
+    try {
+      const result = await toggleStoreOpenStatus(storeId, next);
+      if (!result.success) {
+        setIsOpen(!next);
+        toast.error("No se pudo cambiar el estado", { description: result.error });
+      } else if (next) {
+        toast.success("Local abierto", { description: "Ya podés recibir pedidos." });
+      } else {
+        toast.info("Local cerrado", { description: "La carta queda visible pero sin recibir pedidos." });
+      }
+    } catch {
       setIsOpen(!next);
-      toast.error("No se pudo cambiar el estado", { description: result.error });
-    } else if (next) {
-      toast.success("Local abierto", { description: "Ya podés recibir pedidos." });
-    } else {
-      toast.info("Local cerrado", { description: "La carta queda visible pero sin recibir pedidos." });
+      toast.error("No hay conexión con el servidor. Intentá de nuevo.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (

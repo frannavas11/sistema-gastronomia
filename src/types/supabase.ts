@@ -100,6 +100,7 @@ export type Database = {
       orders: {
         Row: {
           cash_amount: number | null
+          client_request_id: string | null
           created_at: string | null
           customer_name: string
           customer_phone: string
@@ -125,6 +126,7 @@ export type Database = {
           delivery_address?: string | null
           delivery_fee?: number | null
           delivery_type: string
+          client_request_id?: string | null
           id?: never
           notes?: string | null
           origin?: string
@@ -144,6 +146,7 @@ export type Database = {
           delivery_address?: string | null
           delivery_fee?: number | null
           delivery_type?: string
+          client_request_id?: string | null
           id?: never
           notes?: string | null
           origin?: string
@@ -370,7 +373,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      create_order: {
+        Args: { p_items: Json; p_order: Json }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never

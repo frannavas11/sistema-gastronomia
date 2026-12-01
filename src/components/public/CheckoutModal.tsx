@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useId, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Drawer } from "vaul";
 import {
   X,
@@ -36,7 +37,7 @@ interface CheckoutModalProps {
   onClose: () => void;
   onUpdateQuantity: (id: string, quantity: number) => void;
   onRemoveItem: (id: string) => void;
-  /** Se llama al cerrar la pantalla de éxito (vacía el carrito). */
+  /** Se llama apenas se registra el pedido (vacía el carrito). */
   onOrderPlaced: () => void;
 }
 
@@ -205,6 +206,7 @@ export function CheckoutModal({
   onRemoveItem,
   onOrderPlaced,
 }: CheckoutModalProps) {
+  const router = useRouter();
   const ids = { name: useId(), phone: useId(), address: useId(), notes: useId(), cash: useId() };
 
   const [deliveryType, setDeliveryType] = useState<DeliveryType>("delivery");
@@ -219,6 +221,8 @@ export function CheckoutModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  /** Intento en curso: el mismo pedido reusa el id, uno distinto genera otro. */
+  const requestRef = useRef<{ key: string; id: string | null } | null>(null);
 
   const isDelivery = deliveryType === "delivery";
   const deliveryFee = isDelivery ? store.delivery_cost || 0 : 0;
@@ -243,10 +247,7 @@ export function CheckoutModal({
   };
 
   const handleClose = () => {
-    if (placedOrder) {
-      setPlacedOrder(null);
-      onOrderPlaced();
-    }
+    setPlacedOrder(null);
     setSubmitError(null);
     setErrors({});
     onClose();
@@ -270,19 +271,30 @@ export function CheckoutModal({
       notes: generalNotes.trim() || null,
     };
 
+    const body = {
+      ...order,
+      items: items.map((item) => ({
+        product_id: item.product_id,
+        quantity: item.quantity,
+        notes: item.notes || null,
+        selected_options: item.selected_options.map(({ id, group_id }) => ({ id, group_id })),
+      })),
+    };
+    const key = JSON.stringify(body);
+    if (requestRef.current?.key !== key) {
+      // randomUUID sólo existe en contextos seguros (https o localhost)
+      requestRef.current = { key, id: crypto.randomUUID?.() ?? null };
+    }
+
     let response: Response;
     try {
       response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...order,
-          items: items.map((item) => ({
-            product_id: item.product_id,
-            quantity: item.quantity,
-            notes: item.notes || null,
-            selected_options: item.selected_options.map(({ id, group_id }) => ({ id, group_id })),
-          })),
+          ...body,
+          client_request_id: requestRef.current.id,
+          expected_total: total,
         }),
       });
     } catch {
@@ -303,6 +315,8 @@ export function CheckoutModal({
         (result && "error" in result && result.error) ||
           "No pudimos registrar tu pedido. Intentá nuevamente.",
       );
+      // Precio, stock o estado del local pudieron cambiar: se trae la carta vigente
+      if (response.status >= 400 && response.status < 500) router.refresh();
       setIsSubmitting(false);
       return;
     }
@@ -321,6 +335,9 @@ export function CheckoutModal({
 
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
     setPlacedOrder({ orderId: result.orderId, whatsappUrl, total: result.total });
+    requestRef.current = null;
+    // Se vacía ya: si el celular cierra la pestaña al ir a WhatsApp, no se vuelve a pedir lo mismo
+    onOrderPlaced();
     setIsSubmitting(false);
   };
 
@@ -335,7 +352,7 @@ export function CheckoutModal({
             <div>
               <p className="eyebrow text-brand-fg">{store.name}</p>
               <Drawer.Title className="font-serif text-3xl text-text-primary">
-                {placedOrder ? "¡Pedido enviado!" : "La cuenta"}
+                {placedOrder ? "¡Pedido registrado!" : "La cuenta"}
               </Drawer.Title>
               <Drawer.Description className="sr-only">
                 Revisá tu pedido y completá tus datos para enviarlo por WhatsApp.

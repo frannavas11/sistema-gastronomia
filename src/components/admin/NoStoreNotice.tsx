@@ -1,3 +1,5 @@
+import { LogoutButton } from "./LogoutButton";
+
 /** Aviso para usuarios autenticados que todavía no tienen un local vinculado. */
 export function NoStoreNotice() {
   return (
@@ -8,6 +10,7 @@ export function NoStoreNotice() {
         Tu cuenta está activa, pero ningún comercio la tiene como dueña. Contactá al administrador
         de la plataforma para vincularlo.
       </p>
+      <LogoutButton className="mt-6 min-h-[44px]" />
     </div>
   );
 }

@@ -23,8 +23,10 @@
 - **Inserción de pedidos:** Los inserts en `orders` y `order_items` los ejecuta únicamente el servidor mediante un Route Handler con `service_role`. El cliente web anónimo nunca escribe directo en esas tablas.
 - **Tabla `stores`:** se escribe únicamente con `service_role` (INSERT/UPDATE/DELETE revocados a `anon` y `authenticated`), para que un dueño no pueda reactivar su propia suscripción.
 - **Políticas RLS:**
-  - Lectura pública: únicamente para registros activos (`is_active = true`, `is_available = true`).
-  - Escritura: restringida exclusivamente al dueño del local (`owner_id = auth.uid()` en la tabla `stores`).
+  - Sin lectura anónima: la carta se arma en el servidor (`getStoreCatalog`, `service_role`, filtrada por local y sólo registros activos).
+  - Lectura del panel: cada dueño ve sólo su local (`owner_id = auth.uid()` en la tabla `stores`).
+  - Escritura: únicamente `service_role` desde el servidor; `authenticated` sólo tiene SELECT.
+- **Alta de pedidos:** siempre con la función `create_order` (cabecera e ítems en una transacción; `client_request_id` evita duplicados).
 
 ## Stack Tecnológico
 - **Framework:** Next.js 16 (App Router, Server Components por defecto). La protección de `/admin` vive en `src/proxy.ts` (ex `middleware`; debe estar dentro de `src/`, al lado de `app/`).

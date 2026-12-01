@@ -190,10 +190,10 @@ function ProductConfigurator({
   const toggle = (groupId: string, item: ProductOptionItem, max: number | null) => {
     setSelection((prev) => {
       const current = prev[groupId] ?? [];
-      if (max === 1) return { ...prev, [groupId]: [item] };
       if (current.some((i) => i.id === item.id)) {
         return { ...prev, [groupId]: current.filter((i) => i.id !== item.id) };
       }
+      if (max === 1) return { ...prev, [groupId]: [item] };
       if (max !== null && current.length >= max) return prev;
       return { ...prev, [groupId]: [...current, item] };
     });
@@ -279,7 +279,7 @@ function ProductConfigurator({
                       }`}
                     >
                       <input
-                        type={isSingle ? "radio" : "checkbox"}
+                        type={isSingle && group.is_required ? "radio" : "checkbox"}
                         name={`pos-group-${group.id}`}
                         checked={isSelected}
                         disabled={disabled}

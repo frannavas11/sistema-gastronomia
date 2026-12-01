@@ -46,6 +46,9 @@ export default async function AdminDashboardPage() {
       .limit(6),
   ]);
 
+  const error = productsResult.error ?? recentOrdersResult.error;
+  if (error) throw new Error(`No se pudo cargar el resumen: ${error.message}`);
+
   const products = (productsResult.data ?? []).filter((p) => p.is_active !== false);
   const availableProducts = products.filter((p) => p.is_available !== false).length;
   const todaySummary = todaySales ? summarizeSales(todaySales, todayRange) : null;

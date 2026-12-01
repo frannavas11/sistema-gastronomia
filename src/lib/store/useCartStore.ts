@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { MAX_CART_QUANTITY } from "@/lib/cart";
 import type {
   CartItem,
   ConfiguredItemPayload,
@@ -13,6 +14,7 @@ export interface CartStoreState {
   addItem: (payload: ConfiguredItemPayload) => void;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
+  replaceItems: (items: CartItem[]) => void;
   clearCart: () => void;
 }
 
@@ -62,7 +64,10 @@ function createCartStoreInstance(storeKey: string) {
             if (existingIndex > -1) {
               const updatedItems = [...state.items];
               const existing = updatedItems[existingIndex];
-              const newQuantity = existing.quantity + payload.quantity;
+              const newQuantity = Math.min(
+                existing.quantity + payload.quantity,
+                MAX_CART_QUANTITY,
+              );
               updatedItems[existingIndex] = {
                 ...existing,
                 quantity: newQuantity,
@@ -78,10 +83,10 @@ function createCartStoreInstance(storeKey: string) {
               image_url: payload.product.image_url,
               base_price: payload.product.base_price,
               unit_price: payload.unit_price,
-              quantity: payload.quantity,
+              quantity: Math.min(payload.quantity, MAX_CART_QUANTITY),
               selected_options: payload.selected_options,
               notes: payload.notes,
-              subtotal: payload.subtotal,
+              subtotal: payload.unit_price * Math.min(payload.quantity, MAX_CART_QUANTITY),
             };
 
             return { items: [...state.items, newItem] };
@@ -94,7 +99,8 @@ function createCartStoreInstance(storeKey: string) {
           }));
         },
 
-        updateQuantity: (itemId: string, quantity: number) => {
+        updateQuantity: (itemId: string, requested: number) => {
+          const quantity = Math.min(requested, MAX_CART_QUANTITY);
           set((state) => {
             if (quantity <= 0) {
               return {
@@ -115,6 +121,10 @@ function createCartStoreInstance(storeKey: string) {
               }),
             };
           });
+        },
+
+        replaceItems: (items: CartItem[]) => {
+          set({ items });
         },
 
         clearCart: () => {
@@ -152,6 +162,7 @@ export function useCart(storeKey: string) {
   const addItem = store((s) => s.addItem);
   const removeItem = store((s) => s.removeItem);
   const updateQuantity = store((s) => s.updateQuantity);
+  const replaceItems = store((s) => s.replaceItems);
   const clearCart = store((s) => s.clearCart);
 
   const totalItems = items.reduce((acc, item) => acc + item.quantity, 0);
@@ -165,6 +176,7 @@ export function useCart(storeKey: string) {
     addItem,
     removeItem,
     updateQuantity,
+    replaceItems,
     clearCart,
   };
 }

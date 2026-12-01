@@ -62,6 +62,14 @@ export default async function AdminOrdersPage() {
       .order("created_at", { ascending: true }),
   ]);
 
+  const error =
+    ordersResult.error ??
+    categoriesResult.error ??
+    productsResult.error ??
+    optionGroupsResult.error ??
+    openTableOrdersResult.error;
+  if (error) throw new Error(`No se pudieron cargar los pedidos: ${error.message}`);
+
   const optionGroupsByProduct = new Map<string, ProductOptionGroupWithItems[]>();
   for (const group of optionGroupsResult.data ?? []) {
     const { product_option_items, ...groupFields } = group;

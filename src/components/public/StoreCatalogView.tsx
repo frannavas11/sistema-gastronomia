@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { UtensilsCrossed } from "lucide-react";
 import { toast } from "sonner";
 import type {
@@ -9,6 +9,7 @@ import type {
   ProductWithOptions,
   ConfiguredItemPayload,
 } from "@/types/store";
+import { reconcileCart } from "@/lib/cart";
 import { useCart } from "@/lib/store/useCartStore";
 import { CategoryPills } from "./CategoryPills";
 import { ProductCard } from "./ProductCard";
@@ -26,6 +27,28 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
   const [selectedProduct, setSelectedProduct] = useState<ProductWithOptions | null>(null);
   const [isVariantModalOpen, setIsVariantModalOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  /** Cambia en cada apertura: el modal arranca limpio aunque sea el mismo producto. */
+  const [openCount, setOpenCount] = useState(0);
+
+  // El carrito queda guardado en el dispositivo: se pone al día con la carta vigente
+  const { hasHydrated, items: cartItems, replaceItems } = cart;
+  useEffect(() => {
+    if (!hasHydrated) return;
+    const { items, removed, repriced } = reconcileCart(cartItems, categories);
+    if (items === cartItems) return;
+    replaceItems(items);
+    if (removed.length > 0) {
+      toast.warning("Actualizamos tu pedido", {
+        id: "cart-sync",
+        description: `Ya no está disponible: ${[...new Set(removed)].join(", ")}.`,
+      });
+    } else if (repriced) {
+      toast.warning("Actualizamos tu pedido", {
+        id: "cart-sync",
+        description: "Algunos precios cambiaron desde que lo armaste.",
+      });
+    }
+  }, [hasHydrated, cartItems, categories, replaceItems]);
 
   const hasCartItems = cart.hasHydrated && cart.totalItems > 0;
   const activeCategories = categories.filter((cat) => cat.products.length > 0);
@@ -39,6 +62,7 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
 
   const openProduct = (product: ProductWithOptions) => {
     setSelectedProduct(product);
+    setOpenCount((n) => n + 1);
     setIsVariantModalOpen(true);
   };
 
@@ -118,7 +142,7 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
 
       {selectedProduct && (
         <VariantModal
-          key={selectedProduct.id}
+          key={openCount}
           product={selectedProduct}
           isOpen={isVariantModalOpen}
           onClose={() => setIsVariantModalOpen(false)}

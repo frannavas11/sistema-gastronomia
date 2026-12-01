@@ -24,24 +24,22 @@ export function ProductAvailabilityToggle({
     setLoading(true);
     setIsAvailable(nextState);
 
-    const result = await toggleProductAvailability(
-      productId,
-      storeId,
-      nextState,
-    );
-
-    if (!result.success) {
+    try {
+      const result = await toggleProductAvailability(productId, storeId, nextState);
+      if (!result.success) {
+        setIsAvailable(!nextState);
+        toast.error(result.error || "No se pudo actualizar la disponibilidad.");
+      } else {
+        toast.success(
+          nextState ? "Producto activo en la carta." : "Producto marcado como agotado.",
+        );
+      }
+    } catch {
       setIsAvailable(!nextState);
-      toast.error(result.error || "No se pudo actualizar la disponibilidad.");
-    } else {
-      toast.success(
-        nextState
-          ? "Producto activo en la carta."
-          : "Producto marcado como agotado.",
-      );
+      toast.error("No hay conexión con el servidor. Intentá de nuevo.");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (

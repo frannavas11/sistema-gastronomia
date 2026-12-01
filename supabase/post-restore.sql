@@ -16,13 +16,9 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit = EXCLUDED.file_size_limit,
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
--- 2. Storage: sólo lectura pública. La escritura va por el servidor con service_role
---    (ver migrations/20261130_storage_write_policies.sql).
+-- 2. Storage: sin policies. El bucket es público (se sirve por URL) y la subida va por el
+--    servidor con service_role (ver migrations/20261202_private_catalog.sql).
 DROP POLICY IF EXISTS store_assets_public_read ON storage.objects;
-CREATE POLICY store_assets_public_read
-  ON storage.objects FOR SELECT
-  USING (bucket_id = 'store-assets');
-
 DROP POLICY IF EXISTS store_assets_owner_insert ON storage.objects;
 DROP POLICY IF EXISTS store_assets_owner_update ON storage.objects;
 DROP POLICY IF EXISTS store_assets_owner_delete ON storage.objects;

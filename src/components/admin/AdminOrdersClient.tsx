@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { cancelOrder, deleteOrder, updateOrderStatus } from "@/app/admin/actions";
+import { NOT_CANCELLED_FILTER } from "@/lib/finances";
 import { createClient } from "@/lib/supabase/client";
 import { ADMIN_ORDER_SELECT, type AdminOrder } from "@/types/orders";
 import type { CategoryWithProducts } from "@/types/store";
@@ -114,6 +115,12 @@ export function AdminOrdersClient({
     ordersRef.current = orders;
   }, [orders]);
 
+  /** Pedidos modificados mientras corre una resincronización: su versión local es la más nueva. */
+  const touchedRef = useRef(new Set<number>());
+  const touch = useCallback((ids: Iterable<number>) => {
+    for (const id of ids) touchedRef.current.add(id);
+  }, []);
+
   // ─── Sonido (Web Audio) ────────────────────────────────────────────────────
   const audioCtxRef = useRef<AudioContext | null>(null);
   const soundRef = useRef(soundEnabled);
@@ -214,8 +221,9 @@ export function AdminOrdersClient({
   }, []);
 
   const prependOrder = useCallback((order: AdminOrder) => {
+    touch([order.id]);
     setOrders((prev) => (prev.some((o) => o.id === order.id) ? prev : [order, ...prev]));
-  }, []);
+  }, [touch]);
 
   // ─── Realtime ──────────────────────────────────────────────────────────────
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
@@ -232,6 +240,81 @@ export function AdminOrdersClient({
     return data as AdminOrder;
   }, [storeId]);
 
+  const resyncRunning = useRef(false);
+  const resyncQueued = useRef(false);
+
+  /** Reemplaza la lista por la de la base: recupera lo que se perdió sin conexión (altas, cobros, bajas). */
+  const resync = useCallback(async () => {
+    if (resyncRunning.current) {
+      resyncQueued.current = true;
+      return;
+    }
+    resyncRunning.current = true;
+    try {
+      do {
+        resyncQueued.current = false;
+        touchedRef.current.clear();
+        if (!supabaseRef.current) supabaseRef.current = createClient();
+        const supabase = supabaseRef.current;
+        const [recent, openTablesResult] = await Promise.all([
+          supabase
+            .from("orders")
+            .select(ADMIN_ORDER_SELECT)
+            .eq("store_id", storeId)
+            .order("created_at", { ascending: false })
+            .limit(limit),
+          supabase
+            .from("orders")
+            .select(ADMIN_ORDER_SELECT)
+            .eq("store_id", storeId)
+            .eq("delivery_type", "dine_in")
+            .is("paid_at", null)
+            .or(NOT_CANCELLED_FILTER)
+            .order("created_at", { ascending: true }),
+        ]);
+        // Sin conexión se conserva lo que hay: se reintenta en la próxima señal
+        if (recent.error || openTablesResult.error) continue;
+
+        const fresh = mergeInitialOrders(
+          recent.data as AdminOrder[],
+          openTablesResult.data as AdminOrder[],
+        );
+        const touched = new Set(touchedRef.current);
+        const known = new Set(ordersRef.current.map((o) => o.id));
+        const newest = Math.max(0, ...known);
+        // Ids crecientes: más nuevo que todo lo visto = entró mientras no había conexión
+        const missed = fresh.filter((o) => o.id > newest && !touched.has(o.id));
+
+        setOrders((prev) => {
+          const local = new Map(prev.filter((o) => touched.has(o.id)).map((o) => [o.id, o]));
+          const merged: AdminOrder[] = [];
+          for (const order of fresh) {
+            if (!touched.has(order.id)) {
+              merged.push(order);
+              continue;
+            }
+            const mine = local.get(order.id);
+            if (mine) merged.push(mine); // si no está, se borró acá
+            local.delete(order.id);
+          }
+          return [...local.values(), ...merged].sort((a, b) => createdAtMs(b) - createdAtMs(a));
+        });
+
+        if (missed.length > 0) {
+          missed.forEach((o) => highlight(o.id));
+          toast(
+            missed.length === 1
+              ? `Nuevo pedido #${missed[0].id}`
+              : `Entraron ${missed.length} pedidos nuevos`,
+          );
+          if (soundRef.current) playChime();
+        }
+      } while (resyncQueued.current);
+    } finally {
+      resyncRunning.current = false;
+    }
+  }, [storeId, limit, highlight, playChime]);
+
   const handleInsert = useCallback(
     async ({ id }: { id: number }) => {
       if (ordersRef.current.some((o) => o.id === id)) return;
@@ -242,7 +325,12 @@ export function AdminOrdersClient({
         await new Promise((r) => setTimeout(r, 800));
         order = (await fetchOrder(id)) ?? order;
       }
-      if (!order || ordersRef.current.some((o) => o.id === id)) return;
+      if (!order) {
+        // No se pudo traer: se recupera con la lista completa en vez de perderlo
+        void resync();
+        return;
+      }
+      if (ordersRef.current.some((o) => o.id === id)) return;
 
       // Las comandas de mesa se suman solas a su mesa (la agrupación es derivada)
       prependOrder(order);
@@ -254,10 +342,11 @@ export function AdminOrdersClient({
       );
       if (soundRef.current) playChime();
     },
-    [fetchOrder, prependOrder, highlight, playChime],
+    [fetchOrder, prependOrder, highlight, playChime, resync],
   );
 
   const handleUpdate = useCallback((row: OrderRealtimeRow) => {
+    touch([row.id]);
     // Sincroniza estado de cocina y cobro: una mesa cobrada desde otra caja desaparece de "Mesas abiertas"
     setOrders((prev) =>
       prev.map((o) =>
@@ -279,15 +368,21 @@ export function AdminOrdersClient({
     if (row.paid_at && row.table_number) {
       setClosingTable((current) => (current === row.table_number ? null : current));
     }
-  }, []);
+  }, [touch]);
 
-  useOrdersRealtime({ storeId, onInsert: handleInsert, onUpdate: handleUpdate });
+  const isOffline = useOrdersRealtime({
+    storeId,
+    onInsert: handleInsert,
+    onUpdate: handleUpdate,
+    onResync: resync,
+  });
 
   // ─── Acciones ──────────────────────────────────────────────────────────────
   const handleDelete = async (orderId: number) => {
     try {
       const res = await deleteOrder(storeId, orderId);
       if (res.success) {
+        touch([orderId]);
         setOrders((prev) => prev.filter((o) => o.id !== orderId));
         toast.success(`Pedido #${orderId} eliminado.`);
       } else {
@@ -302,6 +397,7 @@ export function AdminOrdersClient({
     try {
       const res = await cancelOrder(storeId, orderId);
       if (res.success) {
+        touch([orderId]);
         setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: res.status } : o)));
         toast.success(`Pedido #${orderId} cancelado.`);
       } else {
@@ -317,6 +413,7 @@ export function AdminOrdersClient({
     if (!next || advancing.has(order.id)) return;
     const previous = order.status;
 
+    touch([order.id]);
     setAdvancing((prev) => new Set(prev).add(order.id));
     setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: next } : o)));
 
@@ -330,6 +427,7 @@ export function AdminOrdersClient({
       errorMsg = "No hay conexión con el servidor. Intentá de nuevo.";
     }
 
+    touch([order.id]);
     if (!ok) {
       // Sólo si sigue en el estado optimista: pudo cancelarse desde otra caja mientras tanto
       setOrders((prev) =>
@@ -365,6 +463,7 @@ export function AdminOrdersClient({
     paymentMethod: string;
   }) => {
     const ids = new Set(closedIds);
+    touch(ids);
     setOrders((prev) =>
       prev.map((o) =>
         ids.has(o.id) ? { ...o, paid_at: paidAt, payment_method: paymentMethod, status: "delivered" } : o,
@@ -446,6 +545,11 @@ export function AdminOrdersClient({
             {orders.length} {orders.length === 1 ? "pedido" : "pedidos"}
             {initialOrders.length >= limit && ` (últimos ${limit})`}
           </p>
+          {isOffline && (
+            <p role="status" className="mt-2 text-sm text-warning-fg">
+              Sin conexión en vivo: reintentando. Los pedidos nuevos pueden demorar en aparecer.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -571,7 +675,8 @@ export function AdminOrdersClient({
           storeId={storeId}
           tableNumber={closingGroup.tableNumber}
           total={closingGroup.total}
-          ordersCount={closingGroup.orders.length}
+          orderIds={closingGroup.orders.map((o) => o.id)}
+          onStale={resync}
           onClose={() => setClosingTable(null)}
           onClosed={handleTableClosed}
         />

@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { isStoreAvailable } from "@/lib/subscription";
 import { formatCurrencyARS } from "@/lib/format";
+import { clientIp, isRateLimited } from "@/lib/rateLimit";
 import {
   OrderValidationError,
   insertOrderWithItems,
+  isUuid,
   priceOrderItems,
   validateOrderItemsInput,
   type OrderItemInput,
@@ -19,6 +21,8 @@ const MAX_LENGTH = {
   orderNotes: 500,
 } as const;
 const MAX_CASH_AMOUNT = 100_000_000;
+/** Holgado: varios clientes pueden compartir IP (wifi del local, datos móviles). */
+const MAX_ORDERS_PER_MINUTE = 10;
 
 interface CreateOrderBody {
   store_id: string;
@@ -31,6 +35,10 @@ interface CreateOrderBody {
   cash_amount?: number | string | null;
   notes?: string | null;
   items: OrderItemInput[];
+  /** Id del intento: reintentar el mismo pedido no lo duplica. */
+  client_request_id?: string | null;
+  /** Total que vio el cliente. Sólo se compara: nunca se usa como monto. */
+  expected_total?: number | null;
 }
 
 export async function POST(request: Request) {
@@ -53,12 +61,22 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!body.store_id || typeof body.store_id !== "string") {
+    if (!isUuid(body.store_id)) {
       return NextResponse.json(
         { error: "El campo store_id es obligatorio." },
         { status: 400 },
       );
     }
+
+    const ip = clientIp(request);
+    if (ip && isRateLimited(`orders:${body.store_id}:${ip}`, MAX_ORDERS_PER_MINUTE, 60_000)) {
+      return NextResponse.json(
+        { error: "Demasiados pedidos seguidos. Esperá un minuto e intentá de nuevo." },
+        { status: 429 },
+      );
+    }
+
+    const clientRequestId = isUuid(body.client_request_id) ? body.client_request_id : null;
 
     const customerName =
       typeof body.customer_name === "string" ? body.customer_name.trim() : "";
@@ -142,6 +160,26 @@ export async function POST(request: Request) {
       );
     }
 
+    // Reintento de un pedido ya registrado (se perdió la respuesta): se devuelve el original,
+    // aunque entretanto el local haya cerrado o cambiado un precio
+    if (clientRequestId) {
+      const { data: existing } = await supabase
+        .from("orders")
+        .select("id, subtotal, delivery_fee, total")
+        .eq("store_id", store.id)
+        .eq("client_request_id", clientRequestId)
+        .maybeSingle();
+      if (existing) {
+        return NextResponse.json({
+          success: true,
+          orderId: existing.id,
+          subtotal: Number(existing.subtotal),
+          deliveryFee: Number(existing.delivery_fee ?? 0),
+          total: Number(existing.total),
+        });
+      }
+    }
+
     // Suscripción suspendida o vencida: no recibe pedidos web
     if (!isStoreAvailable(store)) {
       return NextResponse.json(
@@ -183,6 +221,19 @@ export async function POST(request: Request) {
       body.delivery_type === "delivery" ? Number(store.delivery_cost ?? 0) : 0;
     const calculatedTotal = calculatedSubtotal + deliveryFee;
 
+    // El cliente confirma el total que se va a registrar, no uno viejo
+    if (
+      typeof body.expected_total === "number" &&
+      Math.abs(body.expected_total - calculatedTotal) >= 0.01
+    ) {
+      return NextResponse.json(
+        {
+          error: `Los precios cambiaron: el total ahora es ${formatCurrencyARS(calculatedTotal)}. Revisá tu pedido y confirmalo de nuevo.`,
+        },
+        { status: 409 },
+      );
+    }
+
     // Monto con el que abona (sólo efectivo; vacío = no informado)
     let cashAmount: number | null = null;
     if (
@@ -206,6 +257,7 @@ export async function POST(request: Request) {
       supabase,
       {
         store_id: store.id,
+        client_request_id: clientRequestId,
         origin: "web",
         customer_name: customerName,
         customer_phone: customerPhone,

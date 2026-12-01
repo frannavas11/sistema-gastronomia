@@ -4,6 +4,7 @@ import { useState, useRef, useId } from "react";
 import Image from "next/image";
 import { UploadCloud, X, Loader2, Link as LinkIcon, Image as ImageIcon } from "lucide-react";
 import { uploadStoreImage } from "@/app/admin/actions";
+import { compressImage, parseImageUrl } from "@/lib/image";
 
 interface ImageUploadInputProps {
   storeId: string;
@@ -23,6 +24,7 @@ export function ImageUploadInput({
   const [tab, setTab] = useState<"upload" | "url">("upload");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [urlDraft, setUrlDraft] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
 
@@ -36,7 +38,7 @@ export function ImageUploadInput({
     try {
       const formData = new FormData();
       formData.append("storeId", storeId);
-      formData.append("file", file);
+      formData.append("file", await compressImage(file));
 
       const res = await uploadStoreImage(formData);
       if (res.success) {
@@ -52,6 +54,19 @@ export function ImageUploadInput({
         fileInputRef.current.value = "";
       }
     }
+  };
+
+  // La URL se aplica completa y validada: next/image falla con una a medio escribir
+  const applyUrl = () => {
+    if (!urlDraft.trim()) return;
+    const url = parseImageUrl(urlDraft);
+    if (!url) {
+      setError("Sólo se aceptan enlaces https de images.unsplash.com o de fotos subidas al panel.");
+      return;
+    }
+    setError(null);
+    setUrlDraft("");
+    onChange(url);
   };
 
   const handleRemove = () => {
@@ -108,11 +123,11 @@ export function ImageUploadInput({
             className="object-cover"
             sizes={previewVariant === "circle" ? "96px" : "(max-width: 768px) 100vw, 300px"}
           />
-          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-2">
+          <div className="absolute inset-0 flex items-center justify-center p-2">
             <button
               type="button"
               onClick={handleRemove}
-              className="px-2.5 py-1 rounded-lg bg-white/90 hover:bg-white text-text-primary text-xs font-medium flex items-center gap-1 transition-colors shadow-sm cursor-pointer"
+              className="min-h-[44px] px-3 rounded-lg bg-surface/90 hover:bg-surface text-text-primary text-xs font-medium flex items-center gap-1 transition-colors shadow-sm cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Quitar</span>
@@ -155,7 +170,7 @@ export function ImageUploadInput({
                     Hacé clic para seleccionar una imagen
                   </span>
                   <p className="text-[11px] text-text-tertiary mt-0.5">
-                    JPG, PNG o WEBP (hasta 5 MB)
+                    JPG, PNG o WEBP: la achicamos automáticamente
                   </p>
                 </div>
               </>
@@ -163,13 +178,31 @@ export function ImageUploadInput({
           </label>
         </div>
       ) : (
+        <div className="flex gap-2">
         <input
-          type="url"
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          aria-label="URL de la imagen"
           placeholder="https://images.unsplash.com/..."
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full px-3.5 py-2.5 bg-surface border border-border-strong rounded-lg text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
+          value={urlDraft}
+          onChange={(e) => setUrlDraft(e.target.value)}
+          onBlur={applyUrl}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault(); // no enviar el formulario que la contiene
+            applyUrl();
+          }}
+          className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 bg-surface border border-border-strong rounded-lg text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
         />
+        <button
+          type="button"
+          onClick={applyUrl}
+          className="min-h-[44px] px-4 rounded-lg border border-border-strong bg-surface hover:bg-surface-2 text-sm font-medium text-text-primary transition-colors"
+        >
+          Usar
+        </button>
+        </div>
       )}
 
       {error && <p className="text-xs text-error font-medium">{error}</p>}

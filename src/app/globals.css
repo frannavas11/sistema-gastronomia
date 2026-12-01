@@ -264,19 +264,14 @@ body {
 }
 
 @media print {
-  @page {
-    size: 80mm auto;
-    margin: 0;
-  }
-
-  html,
-  body {
+  html:has(#print-root),
+  body:has(> #print-root) {
     background: #fff !important;
     margin: 0 !important;
     padding: 0 !important;
   }
 
-  body > *:not(#print-root) {
+  body:has(> #print-root) > *:not(#print-root) {
     display: none !important;
   }
 

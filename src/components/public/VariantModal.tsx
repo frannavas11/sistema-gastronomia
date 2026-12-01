@@ -169,7 +169,7 @@ export function VariantModal({ product, isOpen, onClose, onConfirm }: VariantMod
                           className="flex items-center gap-3 py-3.5 cursor-pointer select-none group/opt"
                         >
                           <input
-                            type={isSingle ? "radio" : "checkbox"}
+                            type={isSingle && group.is_required ? "radio" : "checkbox"}
                             name={`group-${group.id}`}
                             checked={isSelected}
                             onChange={() => toggleOption(group.id, item, group.max_selectable)}

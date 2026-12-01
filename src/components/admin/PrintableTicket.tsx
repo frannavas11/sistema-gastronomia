@@ -36,6 +36,8 @@ export function PrintableTicket(props: PrintableTicketProps) {
 
   return createPortal(
     <div id="print-root" aria-hidden="true">
+      {/* Acá y no en globals.css: @page es global y afectaría a imprimir cualquier otra pantalla */}
+      <style>{"@media print { @page { size: 80mm auto; margin: 0; } }"}</style>
       {props.kind === "order" ? (
         <OrderComanda order={props.order} storeName={props.storeName} />
       ) : (

@@ -12,13 +12,17 @@ export const getOwnerContext = cache(async () => {
   if (!user) redirect("/admin/login");
 
   const supabase = await createClient();
-  const { data: store } = await supabase
+  const { data: store, error } = await supabase
     .from("stores")
     .select(
       "id, name, slug, is_open, phone_whatsapp, delivery_cost, min_order_amount, logo_url, banner_url, theme_colors, payment_alias, estimated_time, is_active, paid_until, plan",
     )
     .eq("owner_id", user.id)
+    // Con más de un local se usa siempre el primero, en vez de fallar
+    .order("created_at", { ascending: true })
+    .limit(1)
     .maybeSingle();
+  if (error) throw new Error(`No se pudo consultar el local: ${error.message}`);
 
   return { user, store, supabase };
 });

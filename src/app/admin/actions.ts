@@ -13,6 +13,7 @@ import type { Json } from "@/types/supabase";
 import type { OrderStatus } from "@/types/store";
 import { ADMIN_ORDER_SELECT, type AdminOrder } from "@/types/orders";
 import { normalizeTableNumber } from "@/lib/format";
+import { MAX_IMAGE_BYTES, parseImageUrl } from "@/lib/image";
 import { NOT_CANCELLED_FILTER } from "@/lib/finances";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
@@ -94,20 +95,13 @@ function assertValidPrice(value: number, message: string) {
 function normalizeImageUrl(url: string | null | undefined): string | null {
   const trimmed = url?.trim();
   if (!trimmed) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new Error("La URL de la imagen no es válida.");
-  }
-  const allowedHost =
-    parsed.hostname.endsWith(".supabase.co") || parsed.hostname === "images.unsplash.com";
-  if (parsed.protocol !== "https:" || !allowedHost) {
+  const parsed = parseImageUrl(trimmed);
+  if (!parsed) {
     throw new Error(
       "Por ahora sólo se aceptan imágenes subidas desde el panel (o de images.unsplash.com).",
     );
   }
-  return parsed.toString();
+  return parsed;
 }
 
 /** Siguiente display_order para que lo nuevo quede al final (antes todo se creaba con 10). */
@@ -249,7 +243,7 @@ export async function updateStoreSettings(payload: {
 
 /**
  * Sube una imagen al bucket público 'store-assets' de Supabase Storage.
- * Valida tamaño (máx 5MB) y tipo MIME; la extensión se deriva del tipo real, no del nombre.
+ * El panel la comprime antes de enviarla. Valida tamaño y tipo MIME; la extensión se deriva del tipo real, no del nombre.
  */
 export async function uploadStoreImage(formData: FormData) {
   const storeId = formData.get("storeId");
@@ -267,8 +261,8 @@ export async function uploadStoreImage(formData: FormData) {
     if (!ext) {
       throw new Error("Tipo de archivo no permitido. Solo se aceptan imágenes JPG, PNG, WEBP o GIF.");
     }
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error("La imagen supera el límite de 5 MB permitido.");
+    if (file.size > MAX_IMAGE_BYTES) {
+      throw new Error("La imagen supera el límite de 3,5 MB permitido.");
     }
 
     const storagePath = `${store.id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
@@ -286,21 +280,16 @@ export async function uploadStoreImage(formData: FormData) {
 
 export async function deleteOrder(storeId: string, orderId: number) {
   return ownerAction(storeId, ["/admin/orders", "/admin"], async ({ db }) => {
-    // Primero se verifica que el pedido sea de este local: antes se borraban los ítems
-    // de cualquier pedido (de cualquier local) y recién después se filtraba por store_id.
-    const { data: order } = await db
+    // Los ítems se borran en cascada por FK: un solo delete, atómico
+    const { data: deleted, error } = await db
       .from("orders")
-      .select("id")
+      .delete()
       .eq("id", orderId)
       .eq("store_id", storeId)
+      .select("id")
       .maybeSingle();
-    if (!order) throw new Error("El pedido no existe o no pertenece a este comercio.");
-
-    const { error: itemsError } = await db.from("order_items").delete().eq("order_id", orderId);
-    if (itemsError) throw new Error(`Error al eliminar los ítems del pedido: ${itemsError.message}`);
-
-    const { error } = await db.from("orders").delete().eq("id", orderId).eq("store_id", storeId);
     if (error) throw new Error(`Error al eliminar pedido: ${error.message}`);
+    if (!deleted) throw new Error("El pedido no existe o no pertenece a este comercio.");
     return {};
   });
 }
@@ -471,13 +460,15 @@ export async function createManualOrder(payload: {
 }
 
 /**
- * Cobra una mesa: marca como pagados (y entregados) todos sus pedidos abiertos
- * (dine_in, sin paid_at, no cancelados) con el método de pago elegido, en un solo update.
+ * Cobra una mesa: marca como pagados (y entregados) los pedidos abiertos que vio el cajero.
+ * Si la mesa cambió desde entonces (otra comanda, o una ya cobrada o cancelada), no cobra nada:
+ * el total que se le pidió al cliente no sería el correcto.
  */
 export async function closeTableOrders(
   storeId: string,
   tableNumber: string,
   paymentMethod: "cash" | "transfer" | "card",
+  expectedOrderIds: number[],
 ) {
   return ownerAction(storeId, ["/admin/orders", "/admin"], async ({ db }) => {
     const table = typeof tableNumber === "string" ? normalizeTableNumber(tableNumber) : "";
@@ -491,10 +482,35 @@ export async function closeTableOrders(
       throw new Error("Método de pago no válido.");
     }
 
+    if (
+      !Array.isArray(expectedOrderIds) ||
+      expectedOrderIds.length === 0 ||
+      expectedOrderIds.length > 200 ||
+      !expectedOrderIds.every((id) => Number.isSafeInteger(id))
+    ) {
+      throw new Error("La mesa no tiene pedidos abiertos.");
+    }
+
+    const { data: open, error: openError } = await db
+      .from("orders")
+      .select("id")
+      .eq("store_id", storeId)
+      .eq("delivery_type", "dine_in")
+      .eq("table_number", table)
+      .is("paid_at", null)
+      .or(NOT_CANCELLED_FILTER);
+    if (openError) throw new Error(`Error al consultar la mesa: ${openError.message}`);
+
+    const expected = new Set(expectedOrderIds);
+    if (open.length !== expected.size || open.some((row) => !expected.has(row.id))) {
+      throw new Error("La mesa cambió. Revisá las comandas y el total, y volvé a cobrar.");
+    }
+
     const paidAt = new Date().toISOString();
     const { data, error } = await db
       .from("orders")
       .update({ paid_at: paidAt, payment_method: paymentMethod, status: "delivered" })
+      .in("id", expectedOrderIds)
       .eq("store_id", storeId)
       .eq("delivery_type", "dine_in")
       .eq("table_number", table)

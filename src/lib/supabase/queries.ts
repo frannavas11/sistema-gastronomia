@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { resolveOptionGroups } from "@/lib/catalog";
-import { createClient } from "./server";
+import { createServiceClient } from "./service";
 import { isStoreAvailable } from "@/lib/subscription";
 import type {
   CatalogData,
@@ -13,12 +13,14 @@ import type {
 /**
  * Obtiene los datos del comercio y su catálogo completo (categorías, productos activos y grupos de opciones).
  * Con la suscripción suspendida o vencida corta antes de traer la carta (`available: false`).
+ * Lee con service_role (sin RLS): filtra siempre por el local y lista las columnas a mano,
+ * porque el resultado viaja al navegador.
  * Está envuelta en `cache()` de React para que llamadas en `generateMetadata` y en el
  * Server Component de la página compartan la misma ejecución sin repetir consultas a Supabase.
  */
 export const getStoreCatalog = cache(
   async (slug: string): Promise<CatalogData | null> => {
-    const supabase = await createClient();
+    const supabase = createServiceClient();
 
     // 1. Obtener la tienda por su slug (solo campos públicos, excluyendo owner_id por higiene de datos)
     const { data: row, error: storeError } = await supabase
@@ -27,17 +29,11 @@ export const getStoreCatalog = cache(
         "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url, payment_alias, estimated_time, is_active, paid_until",
       )
       .eq("slug", slug)
-      .single();
+      .maybeSingle();
 
-    if (storeError) {
-      console.error("[getStoreCatalog] Error al consultar la tienda en Supabase:", storeError);
-      return null;
-    }
-
-    if (!row) {
-      console.warn(`[getStoreCatalog] Tienda no encontrada para el slug: "${slug}"`);
-      return null;
-    }
+    // Un fallo de la base no es "local inexistente": lo muestra error.tsx
+    if (storeError) throw new Error(`No se pudo consultar el local: ${storeError.message}`);
+    if (!row) return null;
 
     // La suscripción no viaja al cliente: `store` llega a componentes "use client"
     const { is_active, paid_until, ...store } = row;
@@ -52,13 +48,15 @@ export const getStoreCatalog = cache(
       await Promise.all([
         supabase
           .from("categories")
-          .select("*")
+          .select("id, store_id, name, display_order, is_active, created_at")
           .eq("store_id", store.id)
           .eq("is_active", true)
           .order("display_order", { ascending: true }),
         supabase
           .from("products")
-          .select("*")
+          .select(
+            "id, store_id, category_id, name, description, base_price, image_url, is_available, is_active, display_order, created_at",
+          )
           .eq("store_id", store.id)
           .eq("is_active", true)
           .order("display_order", { ascending: true }),
@@ -66,24 +64,17 @@ export const getStoreCatalog = cache(
           .from("product_option_groups")
           .select(
             `
-            *,
+            id, store_id, product_id, name, is_required, max_selectable, created_at,
             product_option_items (
-              *
+              id, group_id, name, price, is_available, created_at
             )
           `,
           )
           .eq("store_id", store.id),
       ]);
 
-    if (categoriesResult.error) {
-      console.error("[getStoreCatalog] Error al consultar categorías:", categoriesResult.error);
-    }
-    if (productsResult.error) {
-      console.error("[getStoreCatalog] Error al consultar productos:", productsResult.error);
-    }
-    if (optionGroupsResult.error) {
-      console.error("[getStoreCatalog] Error al consultar grupos de opciones:", optionGroupsResult.error);
-    }
+    const error = categoriesResult.error ?? productsResult.error ?? optionGroupsResult.error;
+    if (error) throw new Error(`No se pudo consultar la carta: ${error.message}`);
 
     const rawCategories = categoriesResult.data ?? [];
     const rawProducts = productsResult.data ?? [];

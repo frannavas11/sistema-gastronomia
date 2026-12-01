@@ -24,7 +24,10 @@ interface CloseTableDialogProps {
   tableNumber: string;
   /** Total acumulado de referencia (el servidor no lo recalcula al cobrar: sólo marca pagado). */
   total: number;
-  ordersCount: number;
+  /** Comandas que se están cobrando: el servidor rechaza el cobro si la mesa cambió. */
+  orderIds: number[];
+  /** El cobro falló: conviene volver a traer la mesa. */
+  onStale: () => void;
   onClose: () => void;
   onClosed: (result: { closedIds: number[]; paidAt: string; paymentMethod: TablePayment }) => void;
 }
@@ -34,7 +37,8 @@ export function CloseTableDialog({
   storeId,
   tableNumber,
   total,
-  ordersCount,
+  orderIds,
+  onStale,
   onClose,
   onClosed,
 }: CloseTableDialogProps) {
@@ -85,13 +89,14 @@ export function CloseTableDialog({
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const res = await closeTableOrders(storeId, tableNumber, paymentMethod);
+      const res = await closeTableOrders(storeId, tableNumber, paymentMethod, orderIds);
       if (res.success) {
         onClosed({ closedIds: res.closedIds, paidAt: res.paidAt, paymentMethod });
         toast.success(`Mesa ${tableNumber} cobrada`);
         onClose();
       } else {
         toast.error(res.error || "No se pudo cerrar la mesa.");
+        onStale();
       }
     } catch {
       toast.error("No hay conexión con el servidor. Intentá de nuevo.");
@@ -123,7 +128,7 @@ export function CloseTableDialog({
               Mesa {tableNumber}
             </h2>
             <p className="mt-0.5 text-xs text-text-tertiary tabular-nums">
-              {ordersCount} {ordersCount === 1 ? "comanda" : "comandas"}
+              {orderIds.length} {orderIds.length === 1 ? "comanda" : "comandas"}
             </p>
           </div>
           <button

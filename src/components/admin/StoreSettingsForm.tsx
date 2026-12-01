@@ -113,29 +113,35 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
     const costNum = parseFloat(deliveryCost) || 0;
     const minNum = parseFloat(minOrder) || 0;
 
-    const res = await updateStoreSettings({
-      storeId: store.id,
-      name,
-      phoneWhatsapp: phone,
-      deliveryCost: costNum,
-      minOrderAmount: minNum,
-      logoUrl: logoUrl.trim() || null,
-      bannerUrl: bannerUrl.trim() || null,
-      primaryColor: normalizeToFullHex(primaryColor),
-      paymentAlias: paymentAlias.trim() || null,
-      estimatedTime: estimatedTime.trim() || null,
-    });
+    try {
+      const res = await updateStoreSettings({
+        storeId: store.id,
+        name,
+        phoneWhatsapp: phone,
+        deliveryCost: costNum,
+        minOrderAmount: minNum,
+        logoUrl: logoUrl.trim() || null,
+        bannerUrl: bannerUrl.trim() || null,
+        primaryColor: normalizeToFullHex(primaryColor),
+        paymentAlias: paymentAlias.trim() || null,
+        estimatedTime: estimatedTime.trim() || null,
+      });
 
-    if (res.success) {
-      setSuccessMsg(true);
-      toast.success("Configuración actualizada.");
-      setTimeout(() => setSuccessMsg(false), 4000);
-    } else {
-      setErrorMsg(res.error || "Error al guardar cambios");
-      toast.error(res.error || "Error al guardar cambios");
+      if (res.success) {
+        setSuccessMsg(true);
+        toast.success("Configuración actualizada.");
+        setTimeout(() => setSuccessMsg(false), 4000);
+      } else {
+        setErrorMsg(res.error || "Error al guardar cambios");
+        toast.error(res.error || "Error al guardar cambios");
+      }
+    } catch {
+      const err = "No hay conexión con el servidor. Intentá de nuevo.";
+      setErrorMsg(err);
+      toast.error(err);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (

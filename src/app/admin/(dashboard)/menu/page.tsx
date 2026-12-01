@@ -21,6 +21,9 @@ export default async function AdminMenuPage() {
       .order("display_order", { ascending: true }),
   ]);
 
+  const error = categoriesResult.error ?? productsResult.error;
+  if (error) throw new Error(`No se pudo cargar el menú: ${error.message}`);
+
   return (
     <AdminMenuClient
       storeId={store.id}
