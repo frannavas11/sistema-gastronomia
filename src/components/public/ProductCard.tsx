@@ -8,6 +8,7 @@ import type { ProductWithOptions } from "@/types/store";
 
 interface ProductCardProps {
   product: ProductWithOptions;
+  cartQuantity?: number;
   onSelect: (product: ProductWithOptions) => void;
   onQuickAdd: (product: ProductWithOptions) => void;
 }
@@ -16,7 +17,12 @@ interface ProductCardProps {
  * Plato en formato de carta impresa: nombre · · · · precio con línea punteada,
  * descripción en serif itálica y foto a la derecha con el botón "+" superpuesto.
  */
-export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps) {
+export function ProductCard({
+  product,
+  cartQuantity = 0,
+  onSelect,
+  onQuickAdd,
+}: ProductCardProps) {
   const isAvailable = product.is_available ?? true;
   const hasOptions = product.option_groups.length > 0;
 
@@ -31,7 +37,7 @@ export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps)
     <motion.button
       type="button"
       onClick={handleAdd}
-      whileTap={{ scale: 0.9 }}
+      whileTap={{ scale: 0.97 }}
       aria-label={hasOptions ? `Elegir opciones de ${product.name}` : `Agregar ${product.name}`}
       className="w-10 h-10 rounded-full bg-brand text-brand-contrast shadow-md shadow-black/15 flex items-center justify-center ring-4 ring-surface hover:bg-brand-dark transition-colors focus-visible:outline-none focus-visible:ring-brand/40"
     >
@@ -79,29 +85,38 @@ export function ProductCard({ product, onSelect, onQuickAdd }: ProductCardProps)
           </p>
         )}
 
-        <div className="mt-2.5 flex items-center gap-2 min-h-5">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 min-h-5">
           {!isAvailable ? (
             <span className="eyebrow text-error">Agotado por hoy</span>
-          ) : hasOptions ? (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-text-tertiary">
-              <SlidersHorizontal className="w-3 h-3" />
-              A tu gusto
-            </span>
-          ) : null}
+          ) : (
+            <>
+              {cartQuantity > 0 && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums bg-brand-light text-brand-fg">
+                  {cartQuantity}× en tu pedido
+                </span>
+              )}
+              {hasOptions && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-text-tertiary">
+                  <SlidersHorizontal className="w-3 h-3" />
+                  A tu gusto
+                </span>
+              )}
+            </>
+          )}
         </div>
       </div>
 
       {product.image_url ? (
         <div className="relative shrink-0 self-start">
-          <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-surface-2 shadow-sm">
+          <div className="relative w-28 h-28 rounded-2xl overflow-hidden bg-surface-2 shadow-sm">
             <Image
               src={product.image_url}
               alt={product.name}
               fill
-              className={`object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${
+              className={`object-cover transition-transform duration-200 ease-out group-hover:scale-105 ${
                 isAvailable ? "" : "grayscale"
               }`}
-              sizes="(max-width: 640px) 96px, 112px"
+              sizes="112px"
             />
           </div>
           {addButton && <div className="absolute -bottom-3 -right-2">{addButton}</div>}

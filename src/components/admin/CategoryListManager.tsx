@@ -71,7 +71,7 @@ export function CategoryListManager({
 
     setUpdating(true);
     try {
-      const res = await updateCategory(catId, clean);
+      const res = await updateCategory(storeId, catId, clean);
       if (res.success) {
         toast.success(`Categoría renombrada a "${clean}".`);
         setEditingCatId(null);
@@ -99,7 +99,7 @@ export function CategoryListManager({
 
     setDeletingId(cat.id);
     try {
-      const res = await deleteCategory(cat.id);
+      const res = await deleteCategory(storeId, cat.id);
       if (res.success) {
         toast.success(`Categoría "${cat.name}" eliminada.`);
         if (selectedCategoryId === cat.id) {
@@ -288,7 +288,7 @@ export function CategoryListManager({
                     }
                     className={`p-1 rounded-full transition-colors cursor-pointer ${
                       isSelected
-                        ? "hover:bg-red-500/30 text-white/80 hover:text-white"
+                        ? "hover:bg-error-soft text-brand-contrast/80 hover:text-brand-contrast"
                         : "hover:bg-error-soft hover:text-error text-text-tertiary"
                     }`}
                   >

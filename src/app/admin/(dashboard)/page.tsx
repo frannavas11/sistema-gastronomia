@@ -110,7 +110,7 @@ export default async function AdminDashboardPage() {
           >
             <div className="flex items-center justify-between">
               <span className="eyebrow text-text-tertiary">{stat.label}</span>
-              <ArrowUpRight className="w-4 h-4 text-text-tertiary opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+              <ArrowUpRight className="w-4 h-4 text-text-tertiary opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-[opacity,transform] duration-200 ease-out" />
             </div>
             <p className="mt-3 font-serif text-5xl leading-none text-text-primary tabular-nums tracking-tight">
               {stat.value}

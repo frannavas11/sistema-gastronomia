@@ -140,11 +140,11 @@ export default function Home() {
                 />
 
                 {/* Marco de celular en CSS */}
-                <div className="relative w-[280px] sm:w-[300px] rounded-[38px] p-3 bg-[#211B19] shadow-2xl shadow-black/20 border-4 border-[#3D332E]">
+                <div className="relative w-[280px] sm:w-[300px] rounded-[38px] p-3 bg-ink shadow-2xl shadow-black/20 border-4 border-border-strong">
                   {/* Isla dinámica / bocina superior */}
-                  <div className="absolute top-4 inset-x-0 mx-auto w-20 h-4 bg-[#211B19] rounded-full z-20 flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 rounded-full bg-[#151110] mr-1.5" />
-                    <div className="w-1.5 h-1.5 rounded-full bg-[#3D332E]" />
+                  <div className="absolute top-4 inset-x-0 mx-auto w-20 h-4 bg-ink rounded-full z-20 flex items-center justify-center">
+                    <div className="w-2.5 h-2.5 rounded-full bg-background/20 mr-1.5" />
+                    <div className="w-1.5 h-1.5 rounded-full bg-border-strong" />
                   </div>
 
                   {/* Pantalla interior */}
@@ -452,7 +452,7 @@ export default function Home() {
                 <span className="text-xs font-semibold text-text-secondary mb-3">
                   1. Tu cliente recorre la carta
                 </span>
-                <div className="w-[260px] rounded-[34px] p-2.5 bg-[#211B19] shadow-xl border-3 border-[#3D332E]">
+                <div className="w-[260px] rounded-[34px] p-2.5 bg-ink shadow-xl border-3 border-border-strong">
                   <div className="relative aspect-[264/572] rounded-[24px] overflow-hidden bg-background">
                     <Image
                       src="/landing/carta.webp"
@@ -472,7 +472,7 @@ export default function Home() {
                 <span className="text-xs font-semibold text-text-secondary mb-3">
                   2. Elige variantes y agregados
                 </span>
-                <div className="w-[260px] rounded-[34px] p-2.5 bg-[#211B19] shadow-xl border-3 border-[#3D332E]">
+                <div className="w-[260px] rounded-[34px] p-2.5 bg-ink shadow-xl border-3 border-border-strong">
                   <div className="relative aspect-[400/700] rounded-[24px] overflow-hidden bg-background">
                     <Image
                       src="/landing/modal.webp"
@@ -516,7 +516,7 @@ export default function Home() {
 
           <div className="space-y-3.5">
             {/* FAQ 1 */}
-            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-all">
+            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-colors duration-200 ease-out">
               <summary className="flex items-center justify-between font-serif text-base sm:text-lg font-normal text-text-primary cursor-pointer list-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg">
                 <span>¿Necesito instalar algo?</span>
                 <ChevronDown className="w-5 h-5 text-text-secondary group-open:rotate-180 transition-transform shrink-0 ml-2" />
@@ -527,7 +527,7 @@ export default function Home() {
             </details>
 
             {/* FAQ 2 */}
-            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-all">
+            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-colors duration-200 ease-out">
               <summary className="flex items-center justify-between font-serif text-base sm:text-lg font-normal text-text-primary cursor-pointer list-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg">
                 <span>¿Cómo recibo los pedidos?</span>
                 <ChevronDown className="w-5 h-5 text-text-secondary group-open:rotate-180 transition-transform shrink-0 ml-2" />
@@ -538,7 +538,7 @@ export default function Home() {
             </details>
 
             {/* FAQ 3 */}
-            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-all">
+            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-colors duration-200 ease-out">
               <summary className="flex items-center justify-between font-serif text-base sm:text-lg font-normal text-text-primary cursor-pointer list-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg">
                 <span>¿Puedo cambiar precios y marcar agotados yo?</span>
                 <ChevronDown className="w-5 h-5 text-text-secondary group-open:rotate-180 transition-transform shrink-0 ml-2" />
@@ -549,7 +549,7 @@ export default function Home() {
             </details>
 
             {/* FAQ 4 */}
-            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-all">
+            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-colors duration-200 ease-out">
               <summary className="flex items-center justify-between font-serif text-base sm:text-lg font-normal text-text-primary cursor-pointer list-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg">
                 <span>¿Y si no tengo fotos de mis platos?</span>
                 <ChevronDown className="w-5 h-5 text-text-secondary group-open:rotate-180 transition-transform shrink-0 ml-2" />
@@ -560,7 +560,7 @@ export default function Home() {
             </details>
 
             {/* FAQ 5 */}
-            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-all">
+            <details className="group bg-background border border-border rounded-2xl p-4 sm:p-5 transition-colors duration-200 ease-out">
               <summary className="flex items-center justify-between font-serif text-base sm:text-lg font-normal text-text-primary cursor-pointer list-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg">
                 <span>¿Cuánto cuesta?</span>
                 <ChevronDown className="w-5 h-5 text-text-secondary group-open:rotate-180 transition-transform shrink-0 ml-2" />

@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from "react";
 import Image from "next/image";
-import { UtensilsCrossed, PackageOpen, HelpCircle, Pencil } from "lucide-react";
+import { UtensilsCrossed, PackageOpen, HelpCircle, Pencil, Search, X } from "lucide-react";
+import { normalizeSearch } from "@/lib/format";
 import { ProductAvailabilityToggle } from "@/components/admin/ProductAvailabilityToggle";
 import { QuickPriceEditor } from "@/components/admin/QuickPriceEditor";
 import { CreateProductModal } from "@/components/admin/CreateProductModal";
@@ -37,6 +38,7 @@ interface AdminMenuClientProps {
 
 export function AdminMenuClient({ storeId, categories, products }: AdminMenuClientProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
   // Mapear nombre de categoría por id
@@ -65,11 +67,17 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
     [categories],
   );
 
-  // Filtrar productos
+  // Filtrar productos por categoría y búsqueda
+  const normalizedQuery = normalizeSearch(searchQuery);
   const filteredProducts = useMemo(() => {
-    if (!selectedCategoryId) return products;
-    return products.filter((p) => p.category_id === selectedCategoryId);
-  }, [products, selectedCategoryId]);
+    return products.filter((p) => {
+      if (selectedCategoryId && p.category_id !== selectedCategoryId) return false;
+      if (normalizedQuery) {
+        return normalizeSearch(`${p.name} ${p.description ?? ""}`).includes(normalizedQuery);
+      }
+      return true;
+    });
+  }, [products, selectedCategoryId, normalizedQuery]);
 
   return (
     <div className="space-y-8">
@@ -96,6 +104,33 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
         onSelectCategory={setSelectedCategoryId}
       />
 
+      {products.length > 0 && (
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-text-tertiary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar plato por nombre o descripción…"
+            aria-label="Buscar producto en el menú"
+            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl border border-border bg-surface text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand transition-colors"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-text-tertiary hover:text-text-primary hover:bg-surface-2 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 3. Listado y Tabla de Productos */}
       {products.length === 0 ? (
         <div className="py-16 px-6 text-center rounded-2xl bg-surface border border-border shadow-xs max-w-lg mx-auto">
@@ -116,14 +151,19 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
             <UtensilsCrossed className="w-6 h-6" />
           </div>
           <h3 className="font-serif text-lg font-normal text-text-primary">
-            Categoría sin productos
+            {normalizedQuery ? "Sin resultados" : "Categoría sin productos"}
           </h3>
           <p className="text-xs sm:text-sm text-text-secondary max-w-xs mx-auto leading-relaxed">
-            No hay platos cargados en &quot;{categoryMap.get(selectedCategoryId || "")}&quot;. Podés agregar uno con el botón &quot;Nuevo Producto&quot;.
+            {normalizedQuery
+              ? `No encontramos platos que coincidan con "${searchQuery}".`
+              : `No hay platos cargados en "${categoryMap.get(selectedCategoryId || "")}". Podés agregar uno con el botón "Nuevo Producto".`}
           </p>
           <button
             type="button"
-            onClick={() => setSelectedCategoryId(null)}
+            onClick={() => {
+              setSelectedCategoryId(null);
+              setSearchQuery("");
+            }}
             className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold text-brand-fg bg-surface-2 hover:bg-border transition-colors cursor-pointer inline-flex items-center gap-1.5"
           >
             Ver todos los productos
@@ -145,8 +185,81 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
             </div>
           </div>
 
-          {/* Tabla de Productos estilo Dashboard de Referencia */}
-          <div className="overflow-x-auto">
+          {/* Vista móvil en tarjetas (sin scroll horizontal) */}
+          <ul className="md:hidden divide-y divide-border">
+            {filteredProducts.map((product) => {
+              const catName = categoryMap.get(product.category_id) || "Sin categoría";
+              return (
+                <li key={product.id} className="p-4 space-y-3">
+                  <div className="flex items-start gap-3">
+                    {product.image_url && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingProduct(product)}
+                        title="Editar producto y foto"
+                        className="relative w-14 h-14 rounded-xl overflow-hidden bg-surface-2 border border-border shrink-0"
+                      >
+                        <Image
+                          src={product.image_url}
+                          alt={product.name}
+                          fill
+                          className="object-cover"
+                          sizes="56px"
+                        />
+                      </button>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-sm text-text-primary leading-snug">
+                        {product.name}
+                      </p>
+                      {product.description && (
+                        <p className="text-xs text-text-secondary mt-0.5 line-clamp-1">
+                          {product.description}
+                        </p>
+                      )}
+                      <span className="inline-block text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-2 text-text-secondary border border-border mt-1.5">
+                        {catName}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <QuickPriceEditor
+                      key={product.base_price}
+                      productId={product.id}
+                      storeId={storeId}
+                      initialPrice={product.base_price}
+                    />
+                    <ProductAvailabilityToggle
+                      key={String(product.is_available)}
+                      productId={product.id}
+                      storeId={storeId}
+                      initialIsAvailable={product.is_available ?? true}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingProduct(product)}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold text-text-primary bg-surface-2 hover:bg-border transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Editar
+                    </button>
+                    <ProductOptionsManagerModal
+                      storeId={storeId}
+                      productId={product.id}
+                      productName={product.name}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {/* Tabla de Productos en escritorio */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border bg-surface-2/60 text-[11px] font-semibold text-text-secondary uppercase tracking-wider">
@@ -173,7 +286,7 @@ export function AdminMenuClient({ storeId, categories, products }: AdminMenuClie
                           type="button"
                           onClick={() => setEditingProduct(product)}
                           title="Editar producto y foto"
-                          className="relative w-11 h-11 rounded-xl overflow-hidden bg-surface-2 border border-border shrink-0 hover:ring-2 hover:ring-brand hover:opacity-90 transition-all cursor-pointer group text-left block"
+                          className="relative w-11 h-11 rounded-xl overflow-hidden bg-surface-2 border border-border shrink-0 hover:ring-2 hover:ring-brand hover:opacity-90 transition-[opacity,box-shadow] duration-200 ease-out cursor-pointer group text-left block"
                         >
                           {product.image_url ? (
                             <Image

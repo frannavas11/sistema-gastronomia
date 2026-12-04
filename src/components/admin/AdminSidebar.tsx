@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ShoppingBag, UtensilsCrossed, Settings, ExternalLink, Wallet } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, UtensilsCrossed, Settings, ExternalLink, Wallet, Plus } from "lucide-react";
 import { motion } from "motion/react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { LogoutButton } from "./LogoutButton";
@@ -40,6 +40,13 @@ export function AdminSidebar({ userEmail, storeName, storeSlug }: AdminSidebarPr
           <span className="font-serif text-lg leading-tight truncate block">{storeName ?? "Mi local"}</span>
         </Link>
         <div className="flex items-center gap-1">
+          <Link
+            href="/admin/orders?new=1"
+            aria-label="Nuevo pedido"
+            className="w-11 h-11 rounded-xl flex items-center justify-center bg-white text-sidebar hover:bg-white/90 transition-colors"
+          >
+            <Plus className="w-5 h-5" />
+          </Link>
           {storeSlug && (
             <Link
               href={`/${storeSlug}`}
@@ -107,14 +114,24 @@ export function AdminSidebar({ userEmail, storeName, storeSlug }: AdminSidebarPr
             <Link
               href={`/${storeSlug}`}
               target="_blank"
-              className="mt-4 inline-flex items-center gap-1.5 font-serif italic text-sm text-white/70 hover:text-white transition-colors"
+              className="mt-2 inline-flex items-center gap-1.5 font-serif italic text-sm text-white/70 hover:text-white transition-colors"
             >
               Ver la carta pública
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
           )}
 
-          <div className="my-8 h-px bg-white/15" />
+          <motion.div whileTap={{ scale: 0.97 }} transition={{ duration: 0.18, ease: "easeOut" }} className="mt-10">
+            <Link
+              href="/admin/orders?new=1"
+              className="flex items-center justify-center gap-2 min-h-[48px] rounded-xl bg-white/90 text-sidebar text-sm font-semibold hover:bg-white transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              Nuevo pedido
+            </Link>
+          </motion.div>
+
+          <div className="my-7 h-px bg-white/15" />
 
           <nav aria-label="Navegación del panel" className="space-y-1">
             {NAV_ITEMS.map((item) => {

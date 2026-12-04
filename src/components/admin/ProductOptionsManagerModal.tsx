@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useId, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
   SlidersHorizontal,
@@ -69,10 +70,12 @@ export function ProductOptionsManagerModal({
   const [newItemPrice, setNewItemPrice] = useState("");
   const [creatingItem, setCreatingItem] = useState(false);
 
+  const router = useRouter();
+  const mutatedRef = useRef(false);
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Escape, bloqueo de scroll, foco inicial y restauración del foco
+  // Escape, bloqueo de scroll, foco inicial, restauración y refresh si hubo cambios
   useEffect(() => {
     if (!isOpen) return;
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -89,8 +92,12 @@ export function ProductOptionsManagerModal({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus();
+      if (mutatedRef.current) {
+        mutatedRef.current = false;
+        router.refresh();
+      }
     };
-  }, [isOpen]);
+  }, [isOpen, router]);
 
   const loadGroups = useCallback(async () => {
     setLoading(true);
@@ -141,6 +148,7 @@ export function ProductOptionsManagerModal({
         setNewGroupRequired(false);
         setNewGroupMaxSelectable("");
         setShowAddGroup(false);
+        mutatedRef.current = true;
         await loadGroups();
         // Un grupo sin opciones no sirve: se abre directo el alta de la primera
         setNewItemName("");
@@ -164,6 +172,7 @@ export function ProductOptionsManagerModal({
       if (!res.success) {
         setError(res.error || "Error al eliminar grupo.");
       } else {
+        mutatedRef.current = true;
         await loadGroups();
       }
     } catch (err) {
@@ -194,6 +203,7 @@ export function ProductOptionsManagerModal({
         setNewItemName("");
         setNewItemPrice("");
         setActiveAddItemGroupId(null);
+        mutatedRef.current = true;
         await loadGroups();
       }
     } catch (err) {
@@ -209,6 +219,7 @@ export function ProductOptionsManagerModal({
       if (!res.success) {
         setError(res.error || "Error al eliminar opción.");
       } else {
+        mutatedRef.current = true;
         await loadGroups();
       }
     } catch (err) {
@@ -227,6 +238,7 @@ export function ProductOptionsManagerModal({
       if (!res.success) {
         setError(res.error || "Error al cambiar disponibilidad.");
       } else {
+        mutatedRef.current = true;
         setGroups((prev) =>
           prev.map((g) => ({
             ...g,

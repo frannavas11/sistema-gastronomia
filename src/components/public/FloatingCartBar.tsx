@@ -30,20 +30,22 @@ export function FloatingCartBar({
           initial={{ y: 90, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 90, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
           className="fixed bottom-0 inset-x-0 z-40 px-4 pt-4 safe-bottom pointer-events-none"
         >
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={onOpenCheckout}
-            className="pointer-events-auto w-full max-w-md mx-auto min-h-[60px] pl-2 pr-5 rounded-full bg-ink text-ink-contrast shadow-2xl shadow-black/30 flex items-center justify-between gap-3 active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/40"
+            className="pointer-events-auto w-full max-w-md mx-auto min-h-[60px] pl-2 pr-5 rounded-full bg-brand text-brand-contrast shadow-2xl shadow-black/30 flex items-center justify-between gap-3 transition-colors duration-200 ease-out hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/40"
           >
             <span className="flex items-center gap-3">
               <motion.span
                 key={totalItems}
-                initial={{ scale: 0.7 }}
+                initial={{ scale: 0.85 }}
                 animate={{ scale: 1 }}
-                className="w-11 h-11 rounded-full bg-brand text-brand-contrast font-semibold tabular-nums flex items-center justify-center"
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="w-11 h-11 rounded-full bg-brand-contrast/15 text-brand-contrast font-semibold tabular-nums flex items-center justify-center"
               >
                 {totalItems}
               </motion.span>
@@ -56,7 +58,7 @@ export function FloatingCartBar({
               Ver la cuenta
               <ArrowRight className="w-4 h-4" />
             </span>
-          </button>
+          </motion.button>
         </motion.aside>
       )}
     </AnimatePresence>

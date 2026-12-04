@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { UtensilsCrossed } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, UtensilsCrossed, X } from "lucide-react";
 import { toast } from "sonner";
 import type {
   Store,
@@ -10,6 +10,7 @@ import type {
   ConfiguredItemPayload,
 } from "@/types/store";
 import { reconcileCart } from "@/lib/cart";
+import { normalizeSearch } from "@/lib/format";
 import { useCart } from "@/lib/store/useCartStore";
 import { CategoryPills } from "./CategoryPills";
 import { ProductCard } from "./ProductCard";
@@ -29,6 +30,7 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   /** Cambia en cada apertura: el modal arranca limpio aunque sea el mismo producto. */
   const [openCount, setOpenCount] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
 
   // El carrito queda guardado en el dispositivo: se pone al día con la carta vigente
   const { hasHydrated, items: cartItems, replaceItems } = cart;
@@ -51,7 +53,32 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
   }, [hasHydrated, cartItems, categories, replaceItems]);
 
   const hasCartItems = cart.hasHydrated && cart.totalItems > 0;
-  const activeCategories = categories.filter((cat) => cat.products.length > 0);
+  const activeCategories = useMemo(
+    () => categories.filter((cat) => cat.products.length > 0),
+    [categories],
+  );
+
+  const normalizedQuery = normalizeSearch(searchQuery);
+  const visibleCategories = useMemo(() => {
+    if (!normalizedQuery) return activeCategories;
+    return activeCategories
+      .map((cat) => ({
+        ...cat,
+        products: cat.products.filter((p) =>
+          normalizeSearch(`${p.name} ${p.description ?? ""}`).includes(normalizedQuery),
+        ),
+      }))
+      .filter((cat) => cat.products.length > 0);
+  }, [activeCategories, normalizedQuery]);
+
+  const qtyByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!cart.hasHydrated) return map;
+    for (const item of cart.items) {
+      map.set(item.product_id, (map.get(item.product_id) ?? 0) + item.quantity);
+    }
+    return map;
+  }, [cart.hasHydrated, cart.items]);
 
   const addToCart = (payload: ConfiguredItemPayload) => {
     cart.addItem(payload);
@@ -78,13 +105,40 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
 
   return (
     <>
-      <CategoryPills categories={activeCategories.map(({ id, name }) => ({ id, name }))} />
+      <CategoryPills categories={visibleCategories.map(({ id, name }) => ({ id, name }))} />
 
       <main
-        className={`max-w-2xl mx-auto px-5 pt-10 space-y-14 transition-[padding] duration-300 ${
+        className={`max-w-2xl mx-auto px-5 pt-8 space-y-12 transition-[padding] duration-200 ease-out ${
           hasCartItems ? "pb-36" : "pb-16"
         }`}
       >
+        {activeCategories.length > 0 && (
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-text-tertiary absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar un plato, bebida o ingrediente…"
+              aria-label="Buscar en la carta"
+              className="w-full min-h-[48px] pl-11 pr-10 rounded-full border border-border bg-surface text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand transition-colors duration-200 ease-out"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-text-tertiary hover:text-text-primary hover:bg-surface-2 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
+
         {activeCategories.length === 0 ? (
           <div className="text-center py-16 px-6 max-w-md mx-auto animate-rise">
             <div className="w-16 h-16 rounded-full bg-brand-light mx-auto flex items-center justify-center text-brand-fg mb-5">
@@ -96,8 +150,22 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
               El local está renovando sus platos y precios. Volvé en unos minutos.
             </p>
           </div>
+        ) : visibleCategories.length === 0 ? (
+          <div className="text-center py-12 px-6 max-w-md mx-auto animate-fade">
+            <p className="font-serif text-2xl text-text-primary">No encontramos &ldquo;{searchQuery}&rdquo;</p>
+            <p className="mt-1.5 text-sm text-text-secondary">
+              Probá con otra palabra o recorré las categorías de la carta.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="mt-4 min-h-[44px] px-5 rounded-full border border-border bg-surface text-xs font-semibold text-text-primary hover:border-border-strong transition-colors"
+            >
+              Ver toda la carta
+            </button>
+          </div>
         ) : (
-          activeCategories.map((category, index) => (
+          visibleCategories.map((category, index) => (
             <section
               key={category.id}
               id={`cat-${category.id}`}
@@ -123,6 +191,7 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
                   <ProductCard
                     key={product.id}
                     product={product}
+                    cartQuantity={qtyByProduct.get(product.id) ?? 0}
                     onSelect={openProduct}
                     onQuickAdd={quickAdd}
                   />

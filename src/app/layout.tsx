@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, DM_Serif_Display } from "next/font/google";
+import { MotionConfig } from "motion/react";
 import { ThemedToaster } from "@/components/theme/ThemedToaster";
 import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
@@ -45,8 +46,10 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col font-sans bg-background text-text-primary antialiased selection:bg-brand-tint selection:text-brand-fg">
-        {children}
-        <ThemedToaster />
+        <MotionConfig reducedMotion="user">
+          {children}
+          <ThemedToaster />
+        </MotionConfig>
       </body>
     </html>
   );

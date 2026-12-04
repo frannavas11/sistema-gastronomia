@@ -1,14 +1,8 @@
 import { cache } from "react";
-import { resolveOptionGroups } from "@/lib/catalog";
+import { buildCatalogTree } from "@/lib/catalog";
 import { createServiceClient } from "./service";
 import { isStoreAvailable } from "@/lib/subscription";
-import type {
-  CatalogData,
-  CategoryWithProducts,
-  ProductOptionGroupWithItems,
-  ProductOptionItem,
-  ProductWithOptions,
-} from "@/types/store";
+import type { CatalogData, ProductOptionItem } from "@/types/store";
 
 /**
  * Obtiene los datos del comercio y su catálogo completo (categorías, productos activos y grupos de opciones).
@@ -76,81 +70,15 @@ export const getStoreCatalog = cache(
     const error = categoriesResult.error ?? productsResult.error ?? optionGroupsResult.error;
     if (error) throw new Error(`No se pudo consultar la carta: ${error.message}`);
 
-    const rawCategories = categoriesResult.data ?? [];
-    const rawProducts = productsResult.data ?? [];
-    const rawOptionGroups = optionGroupsResult.data ?? [];
-
-    // 3. Organizar los grupos de opciones e ítems por producto
-    const optionGroupsByProduct = new Map<
-      string,
-      ProductOptionGroupWithItems[]
-    >();
-
-    for (const group of rawOptionGroups) {
-      const items = (
-        (group.product_option_items as ProductOptionItem[]) ?? []
-      ).filter((item) => item.is_available !== false);
-
-      const groupWithItems: ProductOptionGroupWithItems = {
-        id: group.id,
-        created_at: group.created_at,
-        is_required: group.is_required,
-        max_selectable: group.max_selectable,
-        name: group.name,
-        product_id: group.product_id,
-        store_id: group.store_id,
-        items,
-      };
-
-      const existing = optionGroupsByProduct.get(group.product_id) ?? [];
-      existing.push(groupWithItems);
-      optionGroupsByProduct.set(group.product_id, existing);
-    }
-
-    // 4. Mapear y anidar productos dentro de sus respectivas categorías
-    const categoryMap = new Map<string, CategoryWithProducts>();
-
-    for (const cat of rawCategories) {
-      categoryMap.set(cat.id, {
-        ...cat,
-        products: [],
-      });
-    }
-
-    const uncategorizedProducts: ProductWithOptions[] = [];
-
-    for (const prod of rawProducts) {
-      const { optionGroups, isSellable } = resolveOptionGroups(
-        optionGroupsByProduct.get(prod.id) ?? [],
-      );
-      const productWithOptions: ProductWithOptions = {
-        ...prod,
-        is_available: isSellable ? prod.is_available : false,
-        option_groups: optionGroups,
-      };
-
-      const category = categoryMap.get(prod.category_id);
-      if (category) {
-        category.products.push(productWithOptions);
-      } else {
-        uncategorizedProducts.push(productWithOptions);
-      }
-    }
-
-    const categories = Array.from(categoryMap.values());
-
-    // Si existen productos activos cuya categoría no esté activa o no exista, se agrupan en "Otros"
-    if (uncategorizedProducts.length > 0) {
-      categories.push({
-        id: "uncategorized",
-        store_id: store.id,
-        name: "Otros",
-        display_order: 9999,
-        is_active: true,
-        created_at: null,
-        products: uncategorizedProducts,
-      });
-    }
+    const categories = buildCatalogTree({
+      storeId: store.id,
+      categories: categoriesResult.data ?? [],
+      products: productsResult.data ?? [],
+      optionGroups: (optionGroupsResult.data ?? []).map((g) => ({
+        ...g,
+        product_option_items: (g.product_option_items as ProductOptionItem[] | null) ?? [],
+      })),
+    });
 
     return {
       available: true,

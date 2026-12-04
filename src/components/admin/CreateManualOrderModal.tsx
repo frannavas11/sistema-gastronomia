@@ -4,14 +4,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
-  Search,
   Plus,
   Minus,
   Trash2,
-  Check,
-  ChevronLeft,
   Loader2,
-  SlidersHorizontal,
   Store as StoreIcon,
   Phone,
   Bike,
@@ -31,11 +27,13 @@ import {
   normalizeTableNumber,
   parseAmountInput,
 } from "@/lib/format";
+import { PosSegmented } from "./pos/PosSegmented";
+import { PosProductConfigurator } from "./pos/PosProductConfigurator";
+import { PosCatalogPanel } from "./pos/PosCatalogPanel";
 import type { AdminOrder } from "@/types/orders";
 import type {
   CategoryWithProducts,
   DeliveryType,
-  ProductOptionItem,
   ProductWithOptions,
   SelectedOptionItem,
 } from "@/types/store";
@@ -72,7 +70,6 @@ interface PosLine {
   unitPrice: number;
 }
 
-const ITEM_NOTES_MAX = 150;
 const ORDER_NOTES_MAX = 500;
 const MAX_QTY = 99;
 const TABLE_NUMBER_MAX = 20;
@@ -104,287 +101,6 @@ function lineKey(productId: string, options: SelectedOptionItem[], notes: string
 
 function visibleGroups(product: ProductWithOptions) {
   return product.option_groups.filter((g) => g.items.length > 0);
-}
-
-/** Botonera segmentada con estilo del panel. */
-function Segmented<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: Array<{ value: T; label: string; icon: LucideIcon }>;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className="block text-xs font-medium text-text-secondary mb-1.5">{label}</legend>
-      <div
-        className={`grid gap-1 rounded-xl bg-surface-2 p-1 border border-border ${
-          options.length === 3 ? "grid-cols-3" : "grid-cols-2"
-        }`}
-      >
-        {options.map((opt) => {
-          const active = opt.value === value;
-          const Icon = opt.icon;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(opt.value)}
-              className={`min-h-[44px] px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                active
-                  ? "bg-surface text-brand-fg shadow-xs font-semibold"
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{opt.label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-/** Panel interno para configurar un producto con grupos de opciones. */
-function ProductConfigurator({
-  product,
-  onCancel,
-  onAdd,
-}: {
-  product: ProductWithOptions;
-  onCancel: () => void;
-  onAdd: (payload: { options: SelectedOptionItem[]; quantity: number; notes: string }) => void;
-}) {
-  const titleId = useId();
-  const notesId = useId();
-  const firstRef = useRef<HTMLButtonElement>(null);
-  const groups = useMemo(() => visibleGroups(product), [product]);
-
-  const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
-  const [selection, setSelection] = useState<Record<string, ProductOptionItem[]>>(() => {
-    const map: Record<string, ProductOptionItem[]> = {};
-    for (const g of groups) {
-      map[g.id] = g.is_required && g.items.length === 1 ? [g.items[0]] : [];
-    }
-    return map;
-  });
-
-  useEffect(() => {
-    firstRef.current?.focus();
-  }, []);
-
-  const missing = groups.filter((g) => g.is_required && (selection[g.id]?.length ?? 0) === 0);
-  const unitPrice =
-    product.base_price +
-    Object.values(selection)
-      .flat()
-      .reduce((sum, item) => sum + (item.price ?? 0), 0);
-
-  const toggle = (groupId: string, item: ProductOptionItem, max: number | null) => {
-    setSelection((prev) => {
-      const current = prev[groupId] ?? [];
-      if (current.some((i) => i.id === item.id)) {
-        return { ...prev, [groupId]: current.filter((i) => i.id !== item.id) };
-      }
-      if (max === 1) return { ...prev, [groupId]: [item] };
-      if (max !== null && current.length >= max) return prev;
-      return { ...prev, [groupId]: [...current, item] };
-    });
-  };
-
-  const handleAdd = () => {
-    if (missing.length > 0) return;
-    const options: SelectedOptionItem[] = groups.flatMap((g) =>
-      (selection[g.id] ?? []).map((item) => ({
-        id: item.id,
-        name: item.name,
-        price: item.price ?? 0,
-        group_id: g.id,
-        group_name: g.name,
-      })),
-    );
-    onAdd({ options, quantity, notes: notes.trim() });
-  };
-
-  return (
-    <section
-      aria-labelledby={titleId}
-      className="absolute inset-0 z-10 flex flex-col bg-surface animate-fade"
-    >
-      <header className="shrink-0 flex items-center gap-2 px-3 sm:px-5 py-3 border-b border-border">
-        <button
-          ref={firstRef}
-          type="button"
-          onClick={onCancel}
-          aria-label="Volver al catálogo"
-          className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <div className="min-w-0">
-          <p className="eyebrow text-brand-fg tabular-nums">{formatCurrencyARS(product.base_price)}</p>
-          <h3 id={titleId} className="font-serif text-xl text-text-primary truncate">
-            {product.name}
-          </h3>
-        </div>
-      </header>
-
-      <div className="flex-1 overflow-y-auto px-5 py-4 max-w-2xl w-full mx-auto space-y-6">
-        {groups.map((group) => {
-          const isSingle = group.max_selectable === 1;
-          const selected = selection[group.id] ?? [];
-          const isMissing = group.is_required && selected.length === 0;
-          const atMax =
-            !isSingle && group.max_selectable !== null && selected.length >= group.max_selectable;
-          const rule = isSingle
-            ? "Elegí 1"
-            : group.max_selectable
-              ? `Hasta ${group.max_selectable}`
-              : "Elegí las que quieras";
-
-          return (
-            <fieldset key={group.id}>
-              <div className="flex items-baseline justify-between gap-3">
-                <legend className="font-serif text-lg text-text-primary">{group.name}</legend>
-                <span
-                  className={`eyebrow shrink-0 px-2 py-0.5 rounded-full ${
-                    isMissing
-                      ? "bg-brand-light text-brand-fg"
-                      : group.is_required
-                        ? "bg-success-soft text-success"
-                        : "text-text-tertiary"
-                  }`}
-                >
-                  {group.is_required ? (isMissing ? "Obligatorio" : "Listo") : "Opcional"}
-                </span>
-              </div>
-              <p className="text-xs text-text-tertiary mt-0.5">{rule}</p>
-
-              <div className="mt-2 divide-y divide-border border-y border-border">
-                {group.items.map((item) => {
-                  const isSelected = selected.some((i) => i.id === item.id);
-                  const disabled = atMax && !isSelected;
-                  return (
-                    <label
-                      key={item.id}
-                      className={`flex items-center gap-3 min-h-[48px] py-2 select-none group/opt ${
-                        disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
-                      }`}
-                    >
-                      <input
-                        type={isSingle && group.is_required ? "radio" : "checkbox"}
-                        name={`pos-group-${group.id}`}
-                        checked={isSelected}
-                        disabled={disabled}
-                        onChange={() => toggle(group.id, item, group.max_selectable)}
-                        className="peer sr-only"
-                      />
-                      <span
-                        className={`w-5 h-5 shrink-0 flex items-center justify-center border-[1.5px] transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand ring-offset-2 ${
-                          isSingle ? "rounded-full" : "rounded-md"
-                        } ${
-                          isSelected
-                            ? "border-brand bg-brand text-brand-contrast"
-                            : "border-border-strong group-hover/opt:border-text-tertiary"
-                        }`}
-                      >
-                        {isSelected &&
-                          (isSingle ? (
-                            <span className="w-2 h-2 rounded-full bg-current" />
-                          ) : (
-                            <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                          ))}
-                      </span>
-                      <span
-                        className={`flex-1 text-sm ${
-                          isSelected ? "text-text-primary font-medium" : "text-text-secondary"
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                      <span className="text-sm tabular-nums text-text-secondary">
-                        {item.price ? `+${formatCurrencyARS(item.price)}` : "—"}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          );
-        })}
-
-        <div>
-          <label htmlFor={notesId} className="block text-xs font-medium text-text-secondary mb-1">
-            Aclaración del ítem (opcional)
-          </label>
-          <textarea
-            id={notesId}
-            rows={2}
-            maxLength={ITEM_NOTES_MAX}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Sin cebolla, bien cocido…"
-            className={`${INPUT_CLASS} border-border resize-none`}
-          />
-          <span className="block text-right text-[11px] text-text-tertiary tabular-nums">
-            {notes.length}/{ITEM_NOTES_MAX}
-          </span>
-        </div>
-      </div>
-
-      <footer className="shrink-0 border-t border-border bg-surface p-3 sm:p-4 safe-bottom">
-        <div className="max-w-2xl mx-auto">
-          {missing.length > 0 && (
-            <p className="text-xs text-brand-fg mb-2 text-center">
-              Falta elegir: {missing.map((g) => g.name).join(", ")}
-            </p>
-          )}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center rounded-full border border-border bg-background p-1">
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={quantity <= 1}
-                aria-label="Restar uno"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-text-primary hover:bg-surface-2 disabled:opacity-30 transition-colors"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <span className="w-7 text-center font-semibold tabular-nums" aria-live="polite">
-                {quantity}
-              </span>
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.min(MAX_QTY, q + 1))}
-                aria-label="Sumar uno"
-                className="w-11 h-11 rounded-full flex items-center justify-center text-text-primary hover:bg-surface-2 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={missing.length > 0}
-              className="flex-1 min-h-[52px] px-5 rounded-full bg-brand text-brand-contrast font-semibold text-sm flex items-center justify-between hover:bg-brand-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-            >
-              <span>Agregar</span>
-              <span className="font-serif text-base tabular-nums">
-                {formatCurrencyARS(unitPrice * quantity)}
-              </span>
-            </button>
-          </div>
-        </div>
-      </footer>
-    </section>
-  );
 }
 
 export function CreateManualOrderModal({
@@ -706,100 +422,17 @@ export function CreateManualOrderModal({
 
         {/* Cuerpo: una columna con scroll en mobile, dos columnas independientes en desktop */}
         <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)]">
-          {/* Catálogo */}
-          <section aria-label="Catálogo" className="lg:overflow-y-auto lg:border-r lg:border-border">
-            <div className="sticky top-0 z-[1] bg-surface px-4 sm:px-6 pt-4 pb-3 space-y-3 border-b border-border/60">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary pointer-events-none" />
-                <input
-                  ref={searchRef}
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar producto…"
-                  aria-label="Buscar producto"
-                  className={`${INPUT_CLASS} border-border pl-9`}
-                />
-              </div>
-              <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" role="group" aria-label="Categorías">
-                {[{ id: "all", name: "Todas" }, ...catalog.map(({ id, name }) => ({ id, name }))].map(
-                  (cat) => {
-                    const active = cat.id === categoryId;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setCategoryId(cat.id)}
-                        className={`shrink-0 min-h-[40px] px-3.5 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                          active
-                            ? "bg-brand border-brand text-brand-contrast"
-                            : "bg-background border-border text-text-secondary hover:text-text-primary hover:border-border-strong"
-                        }`}
-                      >
-                        {cat.name}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
-            </div>
-
-            <div className="px-4 sm:px-6 py-4">
-              {catalog.length === 0 ? (
-                <p className="py-10 text-center font-serif italic text-text-secondary">
-                  No hay productos disponibles. Activá productos en el menú para cargarlos acá.
-                </p>
-              ) : products.length === 0 ? (
-                <p className="py-10 text-center font-serif italic text-text-secondary">
-                  No encontramos productos con “{query}”.
-                </p>
-              ) : (
-                <ul className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                  {products.map((product) => {
-                    const hasOptions = visibleGroups(product).length > 0;
-                    const inCart = qtyByProduct.get(product.id) ?? 0;
-                    return (
-                      <li key={product.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleProductTap(product)}
-                          className={`relative w-full h-full min-h-[84px] text-left rounded-2xl border p-3 flex flex-col justify-between gap-2 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                            inCart > 0
-                              ? "border-brand bg-brand-light"
-                              : "border-border bg-background hover:border-border-strong hover:bg-surface-2"
-                          }`}
-                        >
-                          <span className="text-sm font-medium text-text-primary leading-snug line-clamp-2 pr-6">
-                            {product.name}
-                          </span>
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="text-sm tabular-nums text-text-secondary">
-                              {formatCurrencyARS(product.base_price)}
-                            </span>
-                            {hasOptions && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-brand-fg">
-                                <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
-                                Opciones
-                              </span>
-                            )}
-                          </span>
-                          {inCart > 0 && (
-                            <span
-                              className="absolute top-2 right-2 min-w-[22px] h-[22px] px-1 rounded-full bg-brand text-brand-contrast text-[11px] font-bold tabular-nums flex items-center justify-center"
-                              aria-label={`${inCart} en el pedido`}
-                            >
-                              {inCart}
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </section>
+          <PosCatalogPanel
+            catalog={catalog}
+            products={products}
+            query={query}
+            onQueryChange={setQuery}
+            categoryId={categoryId}
+            onCategoryChange={setCategoryId}
+            qtyByProduct={qtyByProduct}
+            onProductTap={handleProductTap}
+            searchRef={searchRef}
+          />
 
           {/* Resumen + datos */}
           <section aria-label="Resumen del pedido" className="lg:flex lg:flex-col lg:min-h-0 border-t border-border lg:border-t-0 bg-background/40">
@@ -898,7 +531,7 @@ export function CreateManualOrderModal({
 
               {/* Datos */}
               <div className="space-y-4">
-                <Segmented
+                <PosSegmented
                   label="Modalidad"
                   value={deliveryType}
                   options={DELIVERY_OPTIONS}
@@ -1006,8 +639,8 @@ export function CreateManualOrderModal({
 
                 {!isDineIn && (
                   <>
-                    <Segmented label="Origen" value={origin} options={ORIGIN_OPTIONS} onChange={setOrigin} />
-                    <Segmented
+                    <PosSegmented label="Origen" value={origin} options={ORIGIN_OPTIONS} onChange={setOrigin} />
+                    <PosSegmented
                       label="Pago"
                       value={paymentMethod}
                       options={PAYMENT_OPTIONS}
@@ -1077,7 +710,7 @@ export function CreateManualOrderModal({
         </div>
 
         {configuring && (
-          <ProductConfigurator
+          <PosProductConfigurator
             key={configuring.id}
             product={configuring}
             onCancel={() => setConfiguring(null)}

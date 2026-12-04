@@ -4,10 +4,12 @@ import { isStoreAvailable } from "@/lib/subscription";
 import { formatCurrencyARS } from "@/lib/format";
 import { clientIp, isRateLimited } from "@/lib/rateLimit";
 import {
+  MAX_MONETARY_AMOUNT,
   OrderValidationError,
   insertOrderWithItems,
   isUuid,
   priceOrderItems,
+  roundMoney,
   validateOrderItemsInput,
   type OrderItemInput,
 } from "@/lib/orders/pricing";
@@ -20,7 +22,6 @@ const MAX_LENGTH = {
   address: 200,
   orderNotes: 500,
 } as const;
-const MAX_CASH_AMOUNT = 100_000_000;
 /** Holgado: varios clientes pueden compartir IP (wifi del local, datos móviles). */
 const MAX_ORDERS_PER_MINUTE = 10;
 
@@ -218,8 +219,14 @@ export async function POST(request: Request) {
 
     // Costo de envío según tipo de entrega
     const deliveryFee =
-      body.delivery_type === "delivery" ? Number(store.delivery_cost ?? 0) : 0;
-    const calculatedTotal = calculatedSubtotal + deliveryFee;
+      body.delivery_type === "delivery" ? roundMoney(Number(store.delivery_cost ?? 0)) : 0;
+    const calculatedTotal = roundMoney(calculatedSubtotal + deliveryFee);
+    if (calculatedTotal > MAX_MONETARY_AMOUNT) {
+      return NextResponse.json(
+        { error: "El monto total del pedido supera el máximo permitido." },
+        { status: 400 },
+      );
+    }
 
     // El cliente confirma el total que se va a registrar, no uno viejo
     if (
@@ -242,8 +249,8 @@ export async function POST(request: Request) {
       body.cash_amount !== undefined &&
       body.cash_amount !== ""
     ) {
-      const parsed = Number(body.cash_amount);
-      if (!Number.isFinite(parsed) || parsed < calculatedTotal || parsed > MAX_CASH_AMOUNT) {
+      const parsed = roundMoney(Number(body.cash_amount));
+      if (!Number.isFinite(parsed) || parsed < calculatedTotal || parsed > MAX_MONETARY_AMOUNT) {
         return NextResponse.json(
           { error: "El monto con el que abonás debe ser mayor o igual al total." },
           { status: 400 },

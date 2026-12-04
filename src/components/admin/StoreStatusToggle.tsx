@@ -88,7 +88,7 @@ export function StoreStatusToggle({ storeId, initialIsOpen }: StoreStatusToggleP
               isOpen ? "translate-x-14" : "translate-x-0"
             }`}
           >
-            {loading && <Loader2 className="w-4 h-4 animate-spin text-neutral-500" />}
+            {loading && <Loader2 className="w-4 h-4 animate-spin text-text-secondary" />}
           </span>
         </button>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { cancelOrder, deleteOrder, updateOrderStatus } from "@/app/admin/actions";
@@ -9,12 +10,14 @@ import { createClient } from "@/lib/supabase/client";
 import { ADMIN_ORDER_SELECT, type AdminOrder } from "@/types/orders";
 import type { CategoryWithProducts } from "@/types/store";
 import { OrderTicket } from "./OrderTicket";
-import { PrintableTicket, type PrintJob } from "./PrintableTicket";
+import { PrintableTicket } from "./PrintableTicket";
 import { CreateManualOrderModal } from "./CreateManualOrderModal";
 import { OpenTableCard } from "./OpenTableCard";
 import { CloseTableDialog } from "./CloseTableDialog";
+import { useOrderChime } from "./useOrderChime";
+import { useThermalPrint } from "./useThermalPrint";
 import { useOrdersRealtime, type OrderRealtimeRow } from "./useOrdersRealtime";
-import { groupOpenTables, nextStatus, panelStatus, type OpenTable } from "./orderUtils";
+import { groupOpenTables, nextStatus, panelStatus } from "./orderUtils";
 
 interface AdminOrdersClientProps {
   storeId: string;
@@ -40,6 +43,19 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "delivered", label: "Entregados" },
 ];
 
+type ChannelKey = "all" | "web" | "local";
+
+const CHANNELS: Array<{ key: ChannelKey; label: string }> = [
+  { key: "all", label: "Todos los canales" },
+  { key: "web", label: "Online (carta)" },
+  { key: "local", label: "Mostrador / Tel." },
+];
+
+function matchesChannel(order: AdminOrder, channel: ChannelKey): boolean {
+  if (channel === "all") return true;
+  return channel === "web" ? order.origin === "web" : order.origin !== "web";
+}
+
 const EMPTY_STATES: Record<TabKey, { title: string; body: string }> = {
   tables: {
     title: "No hay mesas abiertas",
@@ -55,10 +71,7 @@ const EMPTY_STATES: Record<TabKey, { title: string; body: string }> = {
   delivered: { title: "Sin entregas", body: "Los pedidos entregados quedan registrados en esta pestaña." },
 };
 
-const SOUND_KEY = "orders-sound";
 const HIGHLIGHT_MS = 3000;
-
-type AudioContextCtor = typeof AudioContext;
 
 function createdAtMs(order: AdminOrder): number {
   return order.created_at ? new Date(order.created_at).getTime() : 0;
@@ -70,22 +83,6 @@ function mergeInitialOrders(orders: AdminOrder[], openTableOrders: AdminOrder[])
   const extra = openTableOrders.filter((o) => !seen.has(o.id));
   if (extra.length === 0) return orders;
   return [...orders, ...extra].sort((a, b) => createdAtMs(b) - createdAtMs(a));
-}
-
-function readSoundPref(): boolean {
-  try {
-    return window.localStorage.getItem(SOUND_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
-
-function writeSoundPref(enabled: boolean) {
-  try {
-    window.localStorage.setItem(SOUND_KEY, enabled ? "on" : "off");
-  } catch {
-    // Storage bloqueado: la preferencia vale sólo para esta sesión.
-  }
 }
 
 export function AdminOrdersClient({
@@ -100,15 +97,20 @@ export function AdminOrdersClient({
     mergeInitialOrders(initialOrders, openTableOrders),
   );
   const [tab, setTab] = useState<TabKey>("all");
+  const [channel, setChannel] = useState<ChannelKey>("all");
   const [isPosOpen, setIsPosOpen] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  // "+ Nuevo pedido" del menú lateral llega como ?new=1: abre el POS sin estado extra
+  const openedFromNav = useSearchParams().get("new") === "1";
   /** Mesa a la que se suma consumo desde el POS (undefined = pedido de mostrador normal). */
   const [posTable, setPosTable] = useState<string | undefined>(undefined);
   /** Mesa con el diálogo de cobro abierto. */
   const [closingTable, setClosingTable] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<Set<number>>(() => new Set());
   const [advancing, setAdvancing] = useState<Set<number>>(() => new Set());
-  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const { printJob, printOrder, printTableBill } = useThermalPrint();
+  const { soundEnabled, needsAudioUnlock, toggleSound, unlockAudio, playIfEnabled } = useOrderChime();
 
   const ordersRef = useRef(orders);
   useEffect(() => {
@@ -120,80 +122,6 @@ export function AdminOrdersClient({
   const touch = useCallback((ids: Iterable<number>) => {
     for (const id of ids) touchedRef.current.add(id);
   }, []);
-
-  // ─── Sonido (Web Audio) ────────────────────────────────────────────────────
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const soundRef = useRef(soundEnabled);
-  useEffect(() => {
-    soundRef.current = soundEnabled;
-  }, [soundEnabled]);
-
-  useEffect(() => {
-    // La preferencia se lee en el cliente para no romper la hidratación
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSoundEnabled(readSoundPref());
-  }, []);
-
-  /** Crea o reanuda el AudioContext. Debe llamarse dentro de un gesto del usuario (autoplay). */
-  const ensureAudio = useCallback(() => {
-    if (typeof window === "undefined") return null;
-    if (!audioCtxRef.current) {
-      const Ctor: AudioContextCtor | undefined =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext?: AudioContextCtor }).webkitAudioContext;
-      if (!Ctor) return null;
-      audioCtxRef.current = new Ctor();
-    }
-    if (audioCtxRef.current.state === "suspended") {
-      void audioCtxRef.current.resume().catch(() => {});
-    }
-    return audioCtxRef.current;
-  }, []);
-
-  useEffect(() => {
-    const unlock = () => ensureAudio();
-    window.addEventListener("pointerdown", unlock, { once: true });
-    return () => window.removeEventListener("pointerdown", unlock);
-  }, [ensureAudio]);
-
-  useEffect(
-    () => () => {
-      void audioCtxRef.current?.close().catch(() => {});
-    },
-    [],
-  );
-
-  const playChime = useCallback(() => {
-    const ctx = audioCtxRef.current;
-    if (!ctx || ctx.state !== "running") return;
-    const tones = [880, 1320];
-    const duration = 0.12;
-    const start = ctx.currentTime + 0.02;
-    tones.forEach((freq, i) => {
-      const t0 = start + i * (duration + 0.04);
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(t0);
-      osc.stop(t0 + duration + 0.02);
-    });
-  }, []);
-
-  const toggleSound = () => {
-    const next = !soundEnabled;
-    ensureAudio();
-    setSoundEnabled(next);
-    writeSoundPref(next);
-    if (next) {
-      // Pequeña confirmación audible (el contexto se acaba de desbloquear con este click)
-      setTimeout(playChime, 60);
-    }
-  };
 
   // ─── Highlight temporal ────────────────────────────────────────────────────
   const highlightTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
@@ -307,13 +235,13 @@ export function AdminOrdersClient({
               ? `Nuevo pedido #${missed[0].id}`
               : `Entraron ${missed.length} pedidos nuevos`,
           );
-          if (soundRef.current) playChime();
+          playIfEnabled();
         }
       } while (resyncQueued.current);
     } finally {
       resyncRunning.current = false;
     }
-  }, [storeId, limit, highlight, playChime]);
+  }, [storeId, limit, highlight, playIfEnabled]);
 
   const handleInsert = useCallback(
     async ({ id }: { id: number }) => {
@@ -340,9 +268,9 @@ export function AdminOrdersClient({
           ? `Nueva comanda #${order.id} · Mesa ${order.table_number}`
           : `Nuevo pedido #${order.id}`,
       );
-      if (soundRef.current) playChime();
+      playIfEnabled();
     },
-    [fetchOrder, prependOrder, highlight, playChime, resync],
+    [fetchOrder, prependOrder, highlight, playIfEnabled, resync],
   );
 
   const handleUpdate = useCallback((row: OrderRealtimeRow) => {
@@ -370,10 +298,19 @@ export function AdminOrdersClient({
     }
   }, [touch]);
 
+  const handleRealtimeDelete = useCallback(
+    (orderId: number) => {
+      touch([orderId]);
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    },
+    [touch],
+  );
+
   const isOffline = useOrdersRealtime({
     storeId,
     onInsert: handleInsert,
     onUpdate: handleUpdate,
+    onDelete: handleRealtimeDelete,
     onResync: resync,
   });
 
@@ -471,62 +408,34 @@ export function AdminOrdersClient({
     );
   };
 
-  // ─── Impresión ─────────────────────────────────────────────────────────────
-  const printOrder = useCallback((order: AdminOrder) => setPrintJob({ kind: "order", order }), []);
-  const printTableBill = useCallback(
-    (table: OpenTable) =>
-      setPrintJob({
-        kind: "table-bill",
-        tableNumber: table.tableNumber,
-        orders: table.orders,
-        printedAt: new Date().toISOString(),
-      }),
-    [],
-  );
-
-  useEffect(() => {
-    if (!printJob) return;
-    const clear = () => setPrintJob(null);
-    window.addEventListener("afterprint", clear, { once: true });
-    const raf = requestAnimationFrame(() => {
-      window.print();
-      // Fallback para navegadores que no disparan afterprint (o donde print() no bloquea):
-      // el ticket queda oculto fuera de @media print y se limpia en la próxima interacción.
-      window.addEventListener("pointerdown", clear, { once: true });
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("afterprint", clear);
-      window.removeEventListener("pointerdown", clear);
-    };
-  }, [printJob]);
-
   // ─── Filtros ───────────────────────────────────────────────────────────────
+  const channelOrders = useMemo(() => orders.filter((o) => matchesChannel(o, channel)), [orders, channel]);
+
   const counts = useMemo(() => {
     const c: Record<TabKey, number> = {
       // Mesas distintas, no comandas
       tables: openTables.length,
-      all: orders.length,
+      all: channelOrders.length,
       pending: 0,
       preparing: 0,
       ready: 0,
       delivered: 0,
     };
-    for (const o of orders) {
+    for (const o of channelOrders) {
       const s = panelStatus(o.status);
       if (s !== "cancelled") c[s] += 1;
     }
     return c;
-  }, [orders, openTables]);
+  }, [channelOrders, openTables]);
 
   const visibleOrders = useMemo(
     () =>
       tab === "tables"
         ? []
         : tab === "all"
-          ? orders
-          : orders.filter((o) => panelStatus(o.status) === tab),
-    [orders, tab],
+          ? channelOrders
+          : channelOrders.filter((o) => panelStatus(o.status) === tab),
+    [channelOrders, tab],
   );
 
   const isEmpty = tab === "tables" ? openTables.length === 0 : visibleOrders.length === 0;
@@ -550,6 +459,16 @@ export function AdminOrdersClient({
               Sin conexión en vivo: reintentando. Los pedidos nuevos pueden demorar en aparecer.
             </p>
           )}
+          {needsAudioUnlock && (
+            <button
+              type="button"
+              onClick={unlockAudio}
+              className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning-soft border border-warning-border text-warning-fg text-xs font-semibold hover:bg-warning-soft/80 transition-colors cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              Tocá acá para activar la campana de pedidos
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -569,10 +488,28 @@ export function AdminOrdersClient({
             className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-brand-contrast bg-brand hover:bg-brand-dark transition-colors shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <Plus className="w-4 h-4" />
-            <span>Nuevo pedido (Mostrador)</span>
+            <span>Nuevo pedido</span>
           </button>
         </div>
       </header>
+
+      <div role="group" aria-label="Filtrar pedidos por canal" className="flex flex-wrap gap-1.5">
+        {CHANNELS.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            aria-pressed={channel === c.key}
+            onClick={() => setChannel(c.key)}
+            className={`min-h-[36px] px-3 rounded-lg border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+              channel === c.key
+                ? "bg-brand-light border-brand text-brand-fg"
+                : "bg-surface border-border text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
 
       <div
         role="tablist"
@@ -656,8 +593,11 @@ export function AdminOrdersClient({
       </div>
 
       <CreateManualOrderModal
-        isOpen={isPosOpen}
-        onClose={() => setIsPosOpen(false)}
+        isOpen={isPosOpen || openedFromNav}
+        onClose={() => {
+          setIsPosOpen(false);
+          if (openedFromNav) router.replace(pathname);
+        }}
         store={store}
         catalog={posCatalog}
         initialTableNumber={posTable}

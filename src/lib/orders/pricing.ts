@@ -15,8 +15,15 @@ export type ServiceClient = ReturnType<typeof createServiceClient>;
 export const MAX_ORDER_ITEMS = 50;
 export const MAX_ITEM_NOTES_LENGTH = 150;
 export const MAX_ITEM_QUANTITY = 100;
+/** Máximo admitido por numeric(10,2) en PostgreSQL. */
+export const MAX_MONETARY_AMOUNT = 99_999_999.99;
 const MAX_ITEM_OPTIONS = 30;
 const UUID_REGEX = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Redondeo monetario exacto a 2 decimales (evita drift IEEE-754). */
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
 
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_REGEX.test(value);
@@ -310,11 +317,14 @@ export async function priceOrderItems(
       };
     });
 
-    const optionsUnitPrice = itemOptions.reduce((sum, opt) => sum + opt.price, 0);
-    const realUnitPrice = Number(dbProduct.base_price) + optionsUnitPrice;
-    const itemSubtotal = realUnitPrice * quantity;
+    const optionsUnitPrice = roundMoney(itemOptions.reduce((sum, opt) => sum + opt.price, 0));
+    const realUnitPrice = roundMoney(Number(dbProduct.base_price) + optionsUnitPrice);
+    const itemSubtotal = roundMoney(realUnitPrice * quantity);
 
-    subtotal += itemSubtotal;
+    subtotal = roundMoney(subtotal + itemSubtotal);
+    if (subtotal > MAX_MONETARY_AMOUNT) {
+      throw new OrderValidationError("El monto total del pedido supera el máximo permitido.");
+    }
 
     processedItems.push({
       product_id: dbProduct.id,

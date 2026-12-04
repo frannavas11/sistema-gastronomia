@@ -16,27 +16,36 @@ interface UseOrdersRealtimeParams {
   storeId: string;
   onInsert: (row: OrderRealtimeRow) => void;
   onUpdate: (row: OrderRealtimeRow) => void;
+  onDelete?: (id: number) => void;
   /** Volver a traer los pedidos: Realtime no reenvía lo que pasó mientras no había conexión. */
   onResync: () => void;
 }
 
 /**
- * Suscripción Realtime a los pedidos del local (INSERT + UPDATE filtrados por store_id).
+ * Suscripción Realtime a los pedidos del local (INSERT + UPDATE + DELETE filtrados por store_id).
  * Los callbacks se guardan en refs: el canal sólo se recrea si cambia el local.
  * Pide resincronizar al (re)conectarse, al volver a la pestaña y al recuperar internet.
  * Devuelve si el canal perdió la conexión.
  */
-export function useOrdersRealtime({ storeId, onInsert, onUpdate, onResync }: UseOrdersRealtimeParams) {
+export function useOrdersRealtime({
+  storeId,
+  onInsert,
+  onUpdate,
+  onDelete,
+  onResync,
+}: UseOrdersRealtimeParams) {
   const insertRef = useRef(onInsert);
   const updateRef = useRef(onUpdate);
+  const deleteRef = useRef(onDelete);
   const resyncRef = useRef(onResync);
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
     insertRef.current = onInsert;
     updateRef.current = onUpdate;
+    deleteRef.current = onDelete;
     resyncRef.current = onResync;
-  }, [onInsert, onUpdate, onResync]);
+  }, [onInsert, onUpdate, onDelete, onResync]);
 
   useEffect(() => {
     if (!storeId) return;
@@ -66,6 +75,16 @@ export function useOrdersRealtime({ storeId, onInsert, onUpdate, onResync }: Use
           const row = payload.new as Partial<OrderRow>;
           if (typeof row.id === "number" && row.store_id === storeId) {
             updateRef.current(row as OrderRealtimeRow);
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "orders", filter },
+        (payload) => {
+          const row = payload.old as Partial<OrderRow>;
+          if (typeof row.id === "number") {
+            deleteRef.current?.(row.id);
           }
         },
       )

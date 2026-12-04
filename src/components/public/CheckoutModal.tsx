@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useId, useRef, useEffect } from "react";
+import { useState, useId, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Drawer } from "vaul";
 import {
@@ -15,8 +15,6 @@ import {
   AlertCircle,
   Loader2,
   MessageCircle,
-  Copy,
-  Check,
   type LucideIcon,
 } from "lucide-react";
 import type {
@@ -28,6 +26,13 @@ import type {
 } from "@/types/store";
 import { buildWhatsAppUrl, formatChange } from "@/lib/whatsapp";
 import { formatCurrencyARS, parseAmountInput } from "@/lib/format";
+import {
+  ChoiceGroup,
+  Field,
+  OrderPlacedView,
+  PaymentAliasBox,
+  type PlacedOrder,
+} from "./checkout/CheckoutParts";
 
 interface CheckoutModalProps {
   store: Store;
@@ -41,10 +46,32 @@ interface CheckoutModalProps {
   onOrderPlaced: () => void;
 }
 
-interface PlacedOrder {
-  orderId: number;
-  whatsappUrl: string;
-  total: number;
+const CUSTOMER_PROFILE_KEY = "gastro_customer_profile";
+
+interface SavedCustomerProfile {
+  customerName?: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  deliveryType?: DeliveryType;
+}
+
+function readCustomerProfile(): SavedCustomerProfile | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CUSTOMER_PROFILE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as SavedCustomerProfile;
+  } catch {
+    return null;
+  }
+}
+
+function saveCustomerProfile(profile: SavedCustomerProfile) {
+  try {
+    window.localStorage.setItem(CUSTOMER_PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // Storage bloqueado: no afecta el pedido.
+  }
 }
 
 const DELIVERY_OPTIONS: Array<{ value: DeliveryType; label: string; icon: LucideIcon }> = [
@@ -57,144 +84,6 @@ const PAYMENT_OPTIONS: Array<{ value: PaymentMethod; label: string; icon: Lucide
   { value: "transfer", label: "Transferencia", icon: Landmark },
   { value: "mercadopago", label: "Mercado Pago", icon: CreditCard },
 ];
-
-/** Botonera de opciones excluyentes (antes eran 5 botones copiados a mano). */
-function ChoiceGroup<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  hint,
-}: {
-  label: string;
-  value: T;
-  options: Array<{ value: T; label: string; icon: LucideIcon }>;
-  onChange: (value: T) => void;
-  hint?: (value: T) => string | null;
-}) {
-  return (
-    <fieldset>
-      <legend className="eyebrow text-text-tertiary mb-2.5">{label}</legend>
-      <div className={`grid gap-2 ${options.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-        {options.map((opt) => {
-          const active = opt.value === value;
-          const Icon = opt.icon;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange(opt.value)}
-              aria-pressed={active}
-              className={`min-h-[64px] rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                active
-                  ? "border-brand bg-brand-light text-text-primary shadow-sm"
-                  : "border-border text-text-secondary hover:border-border-strong hover:text-text-primary"
-              }`}
-            >
-              <Icon className={`w-4 h-4 ${active ? "text-brand-fg" : ""}`} />
-              <span>{opt.label}</span>
-              {hint?.(opt.value) && (
-                <span className="text-[10px] font-normal text-text-tertiary tabular-nums">
-                  {hint(opt.value)}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-function Field({
-  id,
-  label,
-  error,
-  ...input
-}: { id: string; label: string; error?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <div>
-      <label htmlFor={id} className="block text-xs font-medium text-text-secondary mb-1.5">
-        {label}
-      </label>
-      <input
-        id={id}
-        aria-invalid={Boolean(error) || undefined}
-        className={`w-full min-h-[48px] px-4 rounded-2xl border bg-background text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface transition-colors ${
-          error ? "border-error" : "border-border"
-        }`}
-        {...input}
-      />
-      {error && <p className="text-[11px] text-error mt-1">{error}</p>}
-    </div>
-  );
-}
-
-/** Caja con el alias/CBU del local y botón para copiarlo (Clipboard API con fallback). */
-function PaymentAliasBox({ alias }: { alias: string }) {
-  const [copied, setCopied] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-  }, []);
-
-  const markCopied = () => {
-    setCopied(true);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setCopied(false), 2000);
-  };
-
-  const fallbackCopy = () => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.focus();
-    input.select();
-    try {
-      if (document.execCommand("copy")) markCopied();
-    } catch {
-      // Sin soporte: el texto queda seleccionado para copiarlo a mano.
-    }
-  };
-
-  const handleCopy = async () => {
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(alias);
-        markCopied();
-        return;
-      } catch {
-        // Contexto no seguro o permiso denegado → fallback.
-      }
-    }
-    fallbackCopy();
-  };
-
-  return (
-    <div className="mt-3 rounded-2xl bg-surface-2 border border-border p-3.5 flex items-center gap-3">
-      <div className="flex-1 min-w-0">
-        <p className="eyebrow text-text-tertiary">Alias / CBU</p>
-        <input
-          ref={inputRef}
-          readOnly
-          value={alias}
-          aria-label="Alias o CBU del local"
-          onFocus={(e) => e.currentTarget.select()}
-          className="mt-0.5 w-full bg-transparent font-mono text-sm text-text-primary truncate focus:outline-none"
-        />
-      </div>
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="shrink-0 min-h-[44px] px-4 rounded-full border border-border bg-surface text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 hover:border-border-strong transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-      >
-        {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
-        <span aria-live="polite">{copied ? "Copiado ✓" : "Copiar"}</span>
-      </button>
-    </div>
-  );
-}
 
 export function CheckoutModal({
   store,
@@ -209,10 +98,17 @@ export function CheckoutModal({
   const router = useRouter();
   const ids = { name: useId(), phone: useId(), address: useId(), notes: useId(), cash: useId() };
 
-  const [deliveryType, setDeliveryType] = useState<DeliveryType>("delivery");
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryType, setDeliveryType] = useState<DeliveryType>(() => {
+    const saved = readCustomerProfile()?.deliveryType;
+    return saved === "delivery" || saved === "take_away" ? saved : "delivery";
+  });
+  const [customerName, setCustomerName] = useState(() => readCustomerProfile()?.customerName ?? "");
+  const [customerPhone, setCustomerPhone] = useState(
+    () => readCustomerProfile()?.customerPhone ?? "",
+  );
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    () => readCustomerProfile()?.deliveryAddress ?? "",
+  );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [generalNotes, setGeneralNotes] = useState("");
   const [cashInput, setCashInput] = useState("");
@@ -333,6 +229,13 @@ export function CheckoutModal({
       total: result.total,
     });
 
+    saveCustomerProfile({
+      customerName: order.customer_name,
+      customerPhone: order.customer_phone,
+      deliveryAddress: isDelivery ? (order.delivery_address ?? "") : deliveryAddress.trim(),
+      deliveryType,
+    });
+
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
     setPlacedOrder({ orderId: result.orderId, whatsappUrl, total: result.total });
     requestRef.current = null;
@@ -369,39 +272,11 @@ export function CheckoutModal({
           </div>
 
           {placedOrder ? (
-            <div className="flex-1 overflow-y-auto px-6 pb-8 text-center animate-fade">
-              <div className="mx-auto mt-4 w-full max-w-sm rounded-3xl border border-border bg-background p-6">
-                <p className="eyebrow text-text-tertiary">Comanda</p>
-                <p className="font-serif text-5xl text-text-primary tabular-nums mt-1">
-                  #{placedOrder.orderId}
-                </p>
-                <div className="perforation my-5" />
-                <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-text-secondary">Total</span>
-                  <span className="font-serif text-2xl tabular-nums">{formatCurrencyARS(placedOrder.total)}</span>
-                </div>
-              </div>
-              <p className="mt-5 font-serif italic text-text-secondary leading-relaxed max-w-sm mx-auto">
-                Tu pedido quedó registrado. Enviá el mensaje de WhatsApp y esperá la confirmación del
-                local.
-              </p>
-              <a
-                href={placedOrder.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-6 w-full max-w-sm mx-auto min-h-[52px] rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-black/10 transition-colors"
-              >
-                <MessageCircle className="w-5 h-5 fill-current" />
-                Abrir WhatsApp
-              </a>
-              <button
-                type="button"
-                onClick={handleClose}
-                className="mt-2 w-full max-w-sm mx-auto min-h-[44px] rounded-full text-sm text-text-secondary hover:text-text-primary transition-colors"
-              >
-                Volver a la carta
-              </button>
-            </div>
+            <OrderPlacedView
+              placedOrder={placedOrder}
+              paymentAlias={paymentMethod === "transfer" ? (store.payment_alias ?? null) : null}
+              onClose={handleClose}
+            />
           ) : (
             <>
               <form
@@ -446,7 +321,7 @@ export function CheckoutModal({
                                   : onRemoveItem(item.id)
                               }
                               aria-label={item.quantity > 1 ? "Restar uno" : `Quitar ${item.product_name}`}
-                              className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-text-secondary hover:text-text-primary hover:border-border-strong transition-colors"
+                              className="w-10 h-10 rounded-full border border-border flex items-center justify-center text-text-secondary hover:text-text-primary hover:border-border-strong active:scale-[0.97] transition-[border-color,color,transform] duration-150 ease-out"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
@@ -457,7 +332,7 @@ export function CheckoutModal({
                               type="button"
                               onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
                               aria-label="Sumar uno"
-                              className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-text-secondary hover:text-text-primary hover:border-border-strong transition-colors"
+                              className="w-10 h-10 rounded-full border border-border flex items-center justify-center text-text-secondary hover:text-text-primary hover:border-border-strong active:scale-[0.97] transition-[border-color,color,transform] duration-150 ease-out"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
@@ -479,7 +354,13 @@ export function CheckoutModal({
                     <div className="flex justify-between text-text-secondary">
                       <dt>{isDelivery ? "Envío" : "Retiro en el local"}</dt>
                       <dd className="tabular-nums">
-                        {isDelivery ? (deliveryFee > 0 ? formatCurrencyARS(deliveryFee) : "A convenir") : "Gratis"}
+                        {isDelivery
+                          ? deliveryFee > 0
+                            ? formatCurrencyARS(deliveryFee)
+                            : store.delivery_cost === 0
+                              ? "Gratis"
+                              : "A convenir"
+                          : "Gratis"}
                       </dd>
                     </div>
                     <div className="flex items-baseline justify-between pt-2">
@@ -500,7 +381,9 @@ export function CheckoutModal({
                     v === "delivery"
                       ? (store.delivery_cost ?? 0) > 0
                         ? formatCurrencyARS(store.delivery_cost!)
-                        : "A convenir"
+                        : store.delivery_cost === 0
+                          ? "Gratis"
+                          : "A convenir"
                       : "Sin costo"
                   }
                 />
@@ -622,7 +505,7 @@ export function CheckoutModal({
                   type="submit"
                   form="checkout-form"
                   disabled={isSubmitting || items.length === 0 || missingForMin > 0 || isStoreClosed}
-                  className="w-full min-h-[56px] px-6 rounded-full bg-brand text-brand-contrast font-semibold flex items-center justify-between shadow-lg shadow-black/10 hover:bg-brand-dark active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
+                  className="w-full min-h-[56px] px-6 rounded-full bg-brand text-brand-contrast font-semibold flex items-center justify-between shadow-lg shadow-black/10 hover:bg-brand-dark active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed transition-[background-color,transform,opacity] duration-200 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
                 >
                   {isSubmitting ? (
                     <span className="flex items-center gap-2 mx-auto">

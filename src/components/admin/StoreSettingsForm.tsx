@@ -374,7 +374,7 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
                   value={primaryColor}
                   onChange={handleHexChange}
                   placeholder="#78232F"
-                  className={`w-full min-h-[44px] px-3.5 py-2.5 bg-background border rounded-xl text-sm font-mono uppercase tracking-wider text-text-primary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface transition-all ${
+                  className={`w-full min-h-[44px] px-3.5 py-2.5 bg-background border rounded-xl text-sm font-mono uppercase tracking-wider text-text-primary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface transition-colors duration-200 ease-out ${
                     isColorValid ? "border-border" : "border-error-border bg-error-soft/40"
                   }`}
                 />

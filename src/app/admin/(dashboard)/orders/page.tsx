@@ -1,15 +1,10 @@
 import { getOwnerContext } from "@/lib/supabase/owner";
-import { resolveOptionGroups } from "@/lib/catalog";
+import { buildCatalogTree } from "@/lib/catalog";
 import { AdminOrdersClient } from "@/components/admin/AdminOrdersClient";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { NOT_CANCELLED_FILTER } from "@/lib/finances";
 import { ADMIN_ORDER_SELECT } from "@/types/orders";
-import type {
-  CategoryWithProducts,
-  ProductOptionGroupWithItems,
-  ProductOptionItem,
-  ProductWithOptions,
-} from "@/types/store";
+import type { ProductOptionItem } from "@/types/store";
 
 export const dynamic = "force-dynamic";
 
@@ -70,48 +65,16 @@ export default async function AdminOrdersPage() {
     openTableOrdersResult.error;
   if (error) throw new Error(`No se pudieron cargar los pedidos: ${error.message}`);
 
-  const optionGroupsByProduct = new Map<string, ProductOptionGroupWithItems[]>();
-  for (const group of optionGroupsResult.data ?? []) {
-    const { product_option_items, ...groupFields } = group;
-    const items = ((product_option_items as ProductOptionItem[] | null) ?? []).filter(
-      (item) => item.is_available !== false,
-    );
-    const existing = optionGroupsByProduct.get(group.product_id) ?? [];
-    existing.push({ ...groupFields, items });
-    optionGroupsByProduct.set(group.product_id, existing);
-  }
-
-  const categoryMap = new Map<string, CategoryWithProducts>();
-  for (const cat of categoriesResult.data ?? []) {
-    categoryMap.set(cat.id, { ...cat, products: [] });
-  }
-
-  const uncategorized: ProductWithOptions[] = [];
-  for (const prod of productsResult.data ?? []) {
-    const { optionGroups, isSellable } = resolveOptionGroups(
-      optionGroupsByProduct.get(prod.id) ?? [],
-    );
-    if (!isSellable) continue;
-    const product: ProductWithOptions = { ...prod, option_groups: optionGroups };
-    const category = categoryMap.get(prod.category_id);
-    if (category) category.products.push(product);
-    else uncategorized.push(product);
-  }
-
-  const posCatalog: CategoryWithProducts[] = Array.from(categoryMap.values()).filter(
-    (cat) => cat.products.length > 0,
-  );
-  if (uncategorized.length > 0) {
-    posCatalog.push({
-      id: "uncategorized",
-      store_id: store.id,
-      name: "Otros",
-      display_order: 9999,
-      is_active: true,
-      created_at: null,
-      products: uncategorized,
-    });
-  }
+  const posCatalog = buildCatalogTree({
+    storeId: store.id,
+    categories: categoriesResult.data ?? [],
+    products: productsResult.data ?? [],
+    optionGroups: (optionGroupsResult.data ?? []).map((g) => ({
+      ...g,
+      product_option_items: (g.product_option_items as ProductOptionItem[] | null) ?? [],
+    })),
+    onlySellable: true,
+  });
 
   return (
     <AdminOrdersClient

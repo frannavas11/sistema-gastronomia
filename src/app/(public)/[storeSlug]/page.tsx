@@ -113,7 +113,7 @@ export default async function StorePage({ params }: PageProps) {
       `}</style>
 
       {/* ── Portada editorial ─────────────────────────────────────────────── */}
-      <header className="relative isolate overflow-hidden bg-brand">
+      <header className={`relative isolate overflow-hidden ${store.banner_url ? "bg-ink" : "bg-brand-light"}`}>
         <div className="relative h-[46vh] min-h-[320px] max-h-[480px]">
           {store.banner_url ? (
             <Image
@@ -201,7 +201,11 @@ export default async function StorePage({ params }: PageProps) {
                   <Bike className="w-3.5 h-3.5" />
                   Envío{" "}
                   <strong className="font-semibold tabular-nums">
-                    {hasDeliveryCost ? formatCurrencyARS(store.delivery_cost!) : "a convenir"}
+                    {hasDeliveryCost
+                      ? formatCurrencyARS(store.delivery_cost!)
+                      : store.delivery_cost === 0
+                        ? "gratis"
+                        : "a convenir"}
                   </strong>
                 </span>
 

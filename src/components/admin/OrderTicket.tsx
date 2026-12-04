@@ -21,7 +21,6 @@ import { buildCustomerStatusUrl, cleanWhatsAppNumber, formatChange } from "@/lib
 import {
   formatCurrencyARS,
   formatDateTimeAR,
-  ORIGIN_LABELS,
   PAYMENT_LABELS,
   STATUS_LABELS,
 } from "@/lib/format";
@@ -96,6 +95,12 @@ export function OrderTicket({
   const phone = order.customer_phone?.trim() ?? "";
   const hasValidPhone = phoneDigits(phone) >= 8;
   const OriginIcon = ORIGIN_ICONS[order.origin] ?? Globe;
+  const channelLabel =
+    order.origin === "web"
+      ? "ONLINE"
+      : order.origin === "phone"
+        ? "TELÉFONO"
+        : "MOSTRADOR";
 
   const cash = order.payment_method === "cash" ? order.cash_amount : null;
   const change = cash !== null && cash !== undefined ? formatChange(order.total, cash) : null;
@@ -188,16 +193,20 @@ export function OrderTicket({
             )}
             {isDineIn ? `Mesa ${order.table_number ?? ""}`.trim() : isDelivery ? "Envío" : "Retiro"}
           </span>
-          {!isDineIn && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-tertiary">
-              <OriginIcon className="w-3 h-3" aria-hidden="true" />
-              {ORIGIN_LABELS[order.origin] ?? order.origin}
-            </span>
-          )}
         </div>
       </header>
 
       <div className="px-5 -mt-1 mb-3 flex flex-wrap items-center gap-1.5">
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold tracking-wide ${
+            order.origin === "web"
+              ? "bg-brand text-brand-contrast border-brand"
+              : "bg-surface-2 text-text-primary border-border-strong"
+          }`}
+        >
+          <OriginIcon className="w-3 h-3" aria-hidden="true" />
+          {channelLabel}
+        </span>
         <span
           className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_BADGE[status]}`}
         >
