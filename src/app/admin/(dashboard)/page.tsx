@@ -4,6 +4,7 @@ import { getOwnerContext } from "@/lib/supabase/owner";
 import { StoreStatusToggle } from "@/components/admin/StoreStatusToggle";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { fetchSales, summarizeSales } from "@/lib/finances";
+import { getOpenState } from "@/lib/openingHours";
 import {
   DELIVERY_LABELS,
   formatCurrencyARS,
@@ -95,7 +96,7 @@ export default async function AdminDashboardPage() {
       </header>
 
       <div className="animate-rise" style={{ animationDelay: "80ms" }}>
-        <StoreStatusToggle storeId={store.id} initialIsOpen={store.is_open ?? true} />
+        <StoreStatusToggle storeId={store.id} initialState={getOpenState(store)} />
       </div>
 
       <section

@@ -15,7 +15,7 @@ export const getOwnerContext = cache(async () => {
   const { data: store, error } = await supabase
     .from("stores")
     .select(
-      "id, name, slug, is_open, phone_whatsapp, delivery_cost, min_order_amount, logo_url, banner_url, theme_colors, payment_alias, estimated_time, is_active, paid_until, plan",
+      "id, name, slug, is_open, phone_whatsapp, delivery_cost, min_order_amount, logo_url, banner_url, theme_colors, payment_alias, estimated_time, is_active, paid_until, plan, hours_mode, opening_hours, closed_until",
     )
     .eq("owner_id", user.id)
     // Con más de un local se usa siempre el primero, en vez de fallar

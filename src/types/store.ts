@@ -14,7 +14,13 @@ export type Store = Pick<
   | "banner_url"
   | "payment_alias"
   | "estimated_time"
->;
+> & {
+  /**
+   * En la carta, `is_open` ya es el estado efectivo (manual u horario automático).
+   * Si está cerrado por horario: cuándo vuelve a abrir ("hoy a las 20:00").
+   */
+  next_opening_label?: string | null;
+};
 export type Category = Tables<"categories">;
 export type Product = Tables<"products">;
 export type ProductOptionGroup = Tables<"product_option_groups">;

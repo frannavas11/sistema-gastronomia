@@ -2,6 +2,8 @@ import { getOwnerContext } from "@/lib/supabase/owner";
 import { getSiteUrl } from "@/lib/siteUrl";
 import { StoreSettingsForm } from "@/components/admin/StoreSettingsForm";
 import { StoreQrCard } from "@/components/admin/StoreQrCard";
+import { OpeningHoursForm } from "@/components/admin/OpeningHoursForm";
+import { parseHoursMode, parseOpeningHours } from "@/lib/openingHours";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { LogoutButton } from "@/components/admin/LogoutButton";
 
@@ -18,11 +20,17 @@ export default async function AdminSettingsPage() {
         <p className="eyebrow text-brand-fg">La casa</p>
         <h1 className="mt-2 font-serif text-4xl sm:text-5xl text-text-primary tracking-tight">Ajustes</h1>
         <p className="mt-2 text-text-secondary">
-          WhatsApp que recibe los pedidos, costos de envío, imágenes y el color de tu carta.
+          WhatsApp que recibe los pedidos, costos de envío, imágenes, el color de tu carta y los horarios.
         </p>
       </header>
 
       <StoreSettingsForm store={store} />
+
+      <OpeningHoursForm
+        storeId={store.id}
+        initialMode={parseHoursMode(store.hours_mode)}
+        initialShifts={parseOpeningHours(store.opening_hours)}
+      />
 
       <StoreQrCard slug={store.slug} url={`${siteUrl}/${store.slug}`} />
 

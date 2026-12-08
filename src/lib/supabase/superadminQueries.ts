@@ -1,6 +1,7 @@
 import { requireSuperadmin } from "./superadmin";
 import { createServiceClient } from "./service";
 import { isStorePlan } from "@/lib/subscription";
+import { getOpenState } from "@/lib/openingHours";
 import type { SuperadminStore } from "@/types/superadmin";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
@@ -34,7 +35,7 @@ export async function getSuperadminStores(): Promise<SuperadminStore[]> {
     let query = db
       .from("stores")
       .select(
-        "id, name, slug, phone_whatsapp, is_open, is_active, plan, paid_until, created_at, owner_id",
+        "id, name, slug, phone_whatsapp, is_open, is_active, plan, paid_until, created_at, owner_id, hours_mode, opening_hours, closed_until",
       );
     if (afterId !== null) query = query.gt("id", afterId);
     const { data, error } = await query.order("id", { ascending: true }).limit(STORES_PAGE_SIZE);
@@ -55,9 +56,12 @@ export async function getSuperadminStores(): Promise<SuperadminStore[]> {
     rows.map((row) => row.owner_id),
   );
 
+  const now = new Date();
   return rows
-    .map(({ owner_id, plan, ...row }) => ({
+    .map(({ owner_id, plan, hours_mode, opening_hours, closed_until, ...row }) => ({
       ...row,
+      // Estado efectivo (manual u horario automático), igual que en la carta
+      is_open: getOpenState({ is_open: row.is_open, hours_mode, opening_hours, closed_until }, now).isOpen,
       plan: isStorePlan(plan) ? plan : ("standard" as const),
       owner_email: emails.get(owner_id) ?? null,
     }))

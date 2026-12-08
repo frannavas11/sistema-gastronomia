@@ -4,6 +4,15 @@ import type { Json } from "@/types/supabase";
 import { MAX_IMAGE_BYTES } from "@/lib/image";
 import { cleanWhatsAppNumber } from "@/lib/whatsapp";
 import {
+  getOpenState,
+  nextOpeningAfter,
+  parseHoursMode,
+  parseOpeningHours,
+  validateOpeningHours,
+  type HoursMode,
+  type OpeningShift,
+} from "@/lib/openingHours";
+import {
   DEFAULT_PRIMARY,
   assertValidPrice,
   normalizeImageUrl,
@@ -16,6 +25,60 @@ export async function toggleStoreOpenStatus(storeId: string, newIsOpen: boolean)
     const { error } = await db.from("stores").update({ is_open: newIsOpen }).eq("id", storeId);
     if (error) throw new Error(`Error al actualizar el estado del local: ${error.message}`);
     return { is_open: newIsOpen };
+  });
+}
+
+const HOURS_COLUMNS = "is_open, hours_mode, opening_hours, closed_until";
+
+/**
+ * Modo automático: cerrar hasta el próximo turno (feriado, se terminó la mercadería) o
+ * volver a abrir dentro del horario. La pausa se levanta sola al llegar el próximo turno.
+ */
+export async function setStorePause(storeId: string, paused: boolean) {
+  return ownerAction(storeId, ["/admin"], async ({ db }) => {
+    const { data: store, error: readError } = await db
+      .from("stores")
+      .select(HOURS_COLUMNS)
+      .eq("id", storeId)
+      .single();
+    if (readError || !store) throw new Error("No se pudo leer el horario del local.");
+    if (parseHoursMode(store.hours_mode) !== "auto") {
+      throw new Error("La pausa sólo aplica con el horario automático.");
+    }
+
+    const now = new Date();
+    let closedUntil: string | null = null;
+    if (paused) {
+      const next = nextOpeningAfter(parseOpeningHours(store.opening_hours), now);
+      if (!next) throw new Error("Cargá al menos un turno en Ajustes → Horarios.");
+      closedUntil = next.toISOString();
+    }
+
+    const { error } = await db.from("stores").update({ closed_until: closedUntil }).eq("id", storeId);
+    if (error) throw new Error(`Error al actualizar el estado del local: ${error.message}`);
+    return { state: getOpenState({ ...store, closed_until: closedUntil }, now) };
+  });
+}
+
+/** Guarda el modo (manual/automático) y los turnos de la semana. Siempre levanta la pausa. */
+export async function updateOpeningHours(payload: {
+  storeId: string;
+  mode: HoursMode;
+  shifts: OpeningShift[];
+}) {
+  return ownerAction(payload.storeId, ["/admin", "/admin/settings"], async ({ db }) => {
+    const mode = parseHoursMode(payload.mode);
+    const shifts = validateOpeningHours(payload.shifts);
+    if (mode === "auto" && shifts.length === 0) {
+      throw new Error("Para el horario automático cargá al menos un turno.");
+    }
+
+    const { error } = await db
+      .from("stores")
+      .update({ hours_mode: mode, opening_hours: shifts as unknown as Json, closed_until: null })
+      .eq("id", payload.storeId);
+    if (error) throw new Error(`Error al guardar los horarios: ${error.message}`);
+    return {};
   });
 }
 

@@ -513,7 +513,9 @@ export function CheckoutModal({
                 {(isStoreClosed || missingForMin > 0) && (
                   <p className="text-xs text-center text-brand-fg mb-3">
                     {isStoreClosed
-                      ? "El local está cerrado: no recibe pedidos en este momento."
+                      ? store.next_opening_label
+                        ? `El local está cerrado: abre ${store.next_opening_label}.`
+                        : "El local está cerrado: no recibe pedidos en este momento."
                       : `Te faltan ${formatCurrencyARS(missingForMin)} para el pedido mínimo.`}
                   </p>
                 )}

@@ -189,7 +189,11 @@ export default async function StorePage({ params }: PageProps) {
                       }`}
                     />
                   </span>
-                  {isOpen ? "Abierto ahora" : "Cerrado"}
+                  {isOpen
+                    ? "Abierto ahora"
+                    : store.next_opening_label
+                      ? `Cerrado · abre ${store.next_opening_label}`
+                      : "Cerrado"}
                 </span>
 
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 text-white border border-white/20 backdrop-blur-md">
@@ -233,7 +237,9 @@ export default async function StorePage({ params }: PageProps) {
             <AlertCircle className="w-5 h-5 shrink-0 text-warning mt-0.5" />
             <p>
               <span className="font-semibold">El local está cerrado en este momento.</span>{" "}
-              Podés recorrer la carta; los pedidos se habilitan cuando vuelva a abrir.
+              {store.next_opening_label
+                ? `Podés recorrer la carta; los pedidos se habilitan ${store.next_opening_label}.`
+                : "Podés recorrer la carta; los pedidos se habilitan cuando vuelva a abrir."}
             </p>
           </div>
         </div>

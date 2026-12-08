@@ -1,5 +1,7 @@
 export {
   toggleStoreOpenStatus,
+  setStorePause,
+  updateOpeningHours,
   updateStoreSettings,
   uploadStoreImage,
 } from "./store";

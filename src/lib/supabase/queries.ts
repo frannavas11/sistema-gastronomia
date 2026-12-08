@@ -2,6 +2,7 @@ import { cache } from "react";
 import { buildCatalogTree } from "@/lib/catalog";
 import { createServiceClient } from "./service";
 import { isStoreAvailable } from "@/lib/subscription";
+import { getOpenState } from "@/lib/openingHours";
 import type { CatalogData, ProductOptionItem } from "@/types/store";
 
 /**
@@ -20,7 +21,7 @@ export const getStoreCatalog = cache(
     const { data: row, error: storeError } = await supabase
       .from("stores")
       .select(
-        "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url, payment_alias, estimated_time, is_active, paid_until",
+        "id, name, slug, phone_whatsapp, is_open, delivery_cost, min_order_amount, theme_colors, logo_url, banner_url, payment_alias, estimated_time, is_active, paid_until, hours_mode, opening_hours, closed_until",
       )
       .eq("slug", slug)
       .maybeSingle();
@@ -29,8 +30,15 @@ export const getStoreCatalog = cache(
     if (storeError) throw new Error(`No se pudo consultar el local: ${storeError.message}`);
     if (!row) return null;
 
-    // La suscripción no viaja al cliente: `store` llega a componentes "use client"
-    const { is_active, paid_until, ...store } = row;
+    // La suscripción y el horario crudo no viajan al cliente: `store` llega a componentes
+    // "use client". `is_open` pasa a ser el estado efectivo, calculado acá (página dinámica).
+    const { is_active, paid_until, hours_mode, opening_hours, closed_until, ...rest } = row;
+    const openState = getOpenState({ is_open: rest.is_open, hours_mode, opening_hours, closed_until });
+    const store = {
+      ...rest,
+      is_open: openState.isOpen,
+      next_opening_label: openState.nextOpeningLabel,
+    };
 
     if (!isStoreAvailable({ is_active, paid_until })) {
       const { name, logo_url, banner_url, theme_colors } = store;

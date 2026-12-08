@@ -8,6 +8,7 @@
    - Carga manual de pedidos de mostrador/teléfono (`origin = 'counter' | 'phone'`) desde `/admin/orders`, con precios recalculados en el servidor.
    - Estados de pedido (`pending` → `preparing` → `ready` → `delivered`), aviso al cliente por `wa.me` e impresión de comanda 80mm. Usarlos es opcional: WhatsApp sigue siendo el canal principal.
    - Pedidos web en vivo vía Supabase Realtime (con RLS del dueño).
+   - Horarios automáticos (opcional, `stores.hours_mode`): en `manual` manda `is_open`; en `auto` el local abre según `opening_hours` (hora de Argentina) salvo pausa vigente (`closed_until`, "cerrar hasta el próximo turno"). La regla vive únicamente en `src/lib/openingHours.ts` (`getOpenState`) y se aplica en la carta, en `/api/orders`, en el panel y en `/superadmin`. Los pedidos de mostrador no dependen del horario.
 5. **Fase 3 — Plataforma:**
    - Suscripción por local (`stores.is_active`, `paid_until`, `plan`). Suspendido o vencido: carta y pedidos web bloqueados; `/admin` sigue operativo. La regla vive únicamente en `src/lib/subscription.ts`.
    - `/superadmin`: alta de locales, suspensión/renovación y reseteo de contraseñas. Todo pasa por `requireSuperadmin()`.

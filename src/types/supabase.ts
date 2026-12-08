@@ -308,12 +308,15 @@ export type Database = {
       stores: {
         Row: {
           banner_url: string | null
+          closed_until: string | null
           created_at: string | null
           delivery_cost: number | null
           estimated_time: string | null
+          hours_mode: string
           id: string
           is_active: boolean
           is_open: boolean | null
+          opening_hours: Json
           logo_url: string | null
           min_order_amount: number | null
           name: string
@@ -328,12 +331,15 @@ export type Database = {
         }
         Insert: {
           banner_url?: string | null
+          closed_until?: string | null
           created_at?: string | null
           delivery_cost?: number | null
           estimated_time?: string | null
+          hours_mode?: string
           id?: string
           is_active?: boolean
           is_open?: boolean | null
+          opening_hours?: Json
           logo_url?: string | null
           min_order_amount?: number | null
           name: string
@@ -348,12 +354,15 @@ export type Database = {
         }
         Update: {
           banner_url?: string | null
+          closed_until?: string | null
           created_at?: string | null
           delivery_cost?: number | null
           estimated_time?: string | null
+          hours_mode?: string
           id?: string
           is_active?: boolean
           is_open?: boolean | null
+          opening_hours?: Json
           logo_url?: string | null
           min_order_amount?: number | null
           name?: string

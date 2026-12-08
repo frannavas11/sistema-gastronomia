@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { isStoreAvailable } from "@/lib/subscription";
+import { getOpenState } from "@/lib/openingHours";
 import { formatCurrencyARS } from "@/lib/format";
 import { clientIp, isRateLimited } from "@/lib/rateLimit";
 import {
@@ -150,7 +151,9 @@ export async function POST(request: Request) {
     // 3. Consultar datos y estado del comercio
     const { data: store, error: storeError } = await supabase
       .from("stores")
-      .select("id, name, is_open, delivery_cost, min_order_amount, phone_whatsapp, is_active, paid_until")
+      .select(
+        "id, name, is_open, delivery_cost, min_order_amount, phone_whatsapp, is_active, paid_until, hours_mode, opening_hours, closed_until",
+      )
       .eq("id", body.store_id)
       .single();
 
@@ -189,9 +192,15 @@ export async function POST(request: Request) {
       );
     }
 
-    if (store.is_open === false) {
+    // Estado efectivo: switch manual u horario automático (hora de Mendoza)
+    const openState = getOpenState(store);
+    if (!openState.isOpen) {
       return NextResponse.json(
-        { error: "El comercio se encuentra actualmente cerrado y no recibe pedidos." },
+        {
+          error: openState.nextOpeningLabel
+            ? `El comercio está cerrado y no recibe pedidos. Abre ${openState.nextOpeningLabel}.`
+            : "El comercio se encuentra actualmente cerrado y no recibe pedidos.",
+        },
         { status: 400 },
       );
     }
