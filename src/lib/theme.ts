@@ -3,6 +3,12 @@ export type Theme = "light" | "dark";
 export const THEME_STORAGE_KEY = "theme";
 
 /**
+ * Color principal de un local que no eligió uno. Única fuente en TS; debe coincidir con
+ * `--store-primary` de globals.css (valor por defecto antes de que la carta inyecte el suyo).
+ */
+export const DEFAULT_STORE_PRIMARY = "#78232F";
+
+/**
  * Script bloqueante que se ejecuta antes del primer pintado: aplica la clase `dark`
  * según la preferencia guardada (o la del sistema operativo si no hay ninguna),
  * evitando el "parpadeo" de tema claro al cargar.

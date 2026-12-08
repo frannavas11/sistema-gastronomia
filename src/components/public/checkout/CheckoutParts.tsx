@@ -4,11 +4,26 @@ import { useState, useRef, useEffect } from "react";
 import { MessageCircle, Copy, Check, type LucideIcon } from "lucide-react";
 import { copyText } from "@/lib/clipboard";
 import { formatCurrencyARS } from "@/lib/format";
+import type { PaymentMethod } from "@/types/store";
 
 export interface PlacedOrder {
   orderId: number;
   whatsappUrl: string;
   total: number;
+}
+
+/**
+ * Texto de ayuda bajo el alias para los medios que se pagan al alias/CBU del local, o null.
+ * Mercado Pago es, por ahora, una transferencia desde la app de MP (sin cobro integrado).
+ */
+export function paymentAliasHint(method: PaymentMethod): string | null {
+  if (method === "transfer") {
+    return "Podés transferir el total exacto y enviar el comprobante por WhatsApp.";
+  }
+  if (method === "mercadopago") {
+    return "Pagá desde la app de Mercado Pago a este alias y enviá el comprobante por WhatsApp.";
+  }
+  return null;
 }
 
 /** Botonera de opciones excluyentes para entrega y pago en checkout. */
@@ -65,6 +80,7 @@ export function Field({
   error,
   ...input
 }: { id: string; label: string; error?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const errorId = `${id}-error`;
   return (
     <div>
       <label htmlFor={id} className="block text-xs font-medium text-text-secondary mb-1.5">
@@ -73,12 +89,17 @@ export function Field({
       <input
         id={id}
         aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
         className={`w-full min-h-[48px] px-4 rounded-2xl border bg-background text-sm text-text-primary placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface transition-colors ${
           error ? "border-error" : "border-border"
         }`}
         {...input}
       />
-      {error && <p className="text-[11px] text-error mt-1">{error}</p>}
+      {error && (
+        <p id={errorId} role="alert" className="text-[11px] text-error mt-1">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -136,12 +157,15 @@ export function PaymentAliasBox({ alias }: { alias: string }) {
 export function OrderPlacedView({
   placedOrder,
   paymentAlias,
+  paymentMethod,
   onClose,
 }: {
   placedOrder: PlacedOrder;
   paymentAlias: string | null;
+  paymentMethod: PaymentMethod;
   onClose: () => void;
 }) {
+  const aliasHint = paymentAliasHint(paymentMethod);
   return (
     <div className="flex-1 overflow-y-auto px-6 pb-8 text-center animate-fade">
       <div className="mx-auto mt-4 w-full max-w-sm rounded-3xl border border-border bg-background p-6">
@@ -157,14 +181,12 @@ export function OrderPlacedView({
       </div>
       <p className="mt-5 font-serif italic text-text-secondary leading-relaxed max-w-sm mx-auto">
         <strong className="not-italic font-sans font-semibold text-text-primary">Último paso:</strong>{" "}
-        tocá el botón de abajo para enviar tu pedido por WhatsApp y esperar la confirmación del local.
+        tocá &ldquo;Enviar por WhatsApp&rdquo; para mandarle tu pedido al local y esperar su confirmación.
       </p>
-      {paymentAlias && (
+      {paymentAlias && aliasHint && (
         <div className="max-w-sm mx-auto text-left">
           <PaymentAliasBox alias={paymentAlias} />
-          <p className="mt-1.5 text-[11px] text-text-tertiary px-1">
-            Podés transferir el total exacto y enviar el comprobante por WhatsApp.
-          </p>
+          <p className="mt-1.5 text-[11px] text-text-tertiary px-1">{aliasHint}</p>
         </div>
       )}
       <a
@@ -173,8 +195,8 @@ export function OrderPlacedView({
         rel="noopener noreferrer"
         className="mt-6 w-full max-w-sm mx-auto min-h-[52px] rounded-full bg-success-solid hover:bg-success text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg shadow-black/10 transition-colors duration-200 ease-out"
       >
-        <MessageCircle className="w-5 h-5 fill-current" />
-        Abrir WhatsApp
+        <MessageCircle className="w-5 h-5 fill-current" aria-hidden="true" />
+        Enviar por WhatsApp
       </a>
       <button
         type="button"

@@ -298,19 +298,10 @@ export function AdminOrdersClient({
     }
   }, [touch]);
 
-  const handleRealtimeDelete = useCallback(
-    (orderId: number) => {
-      touch([orderId]);
-      setOrders((prev) => prev.filter((o) => o.id !== orderId));
-    },
-    [touch],
-  );
-
   const isOffline = useOrdersRealtime({
     storeId,
     onInsert: handleInsert,
     onUpdate: handleUpdate,
-    onDelete: handleRealtimeDelete,
     onResync: resync,
   });
 

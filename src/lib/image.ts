@@ -21,7 +21,15 @@ export function parseImageUrl(raw: string): string | null {
     return null;
   }
   const allowedHost = url.hostname.endsWith(".supabase.co") || url.hostname === "images.unsplash.com";
-  return url.protocol === "https:" && allowedHost ? url.toString() : null;
+  if (url.protocol !== "https:" || !allowedHost) return null;
+  // Sin "..", ni siquiera codificado: la ruta se reusa para borrar archivos de Storage
+  let path: string;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return null;
+  }
+  return path.includes("..") ? null : url.toString();
 }
 
 /** Achica y comprime la foto en el navegador. Los GIF se mandan tal cual para no perder la animación. */

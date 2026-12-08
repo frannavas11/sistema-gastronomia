@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { updateStoreSettings } from "@/app/admin/actions";
 import { ImageUploadInput } from "@/components/admin/ImageUploadInput";
 import { getContrastTextColor } from "@/lib/utils";
+import { DEFAULT_STORE_PRIMARY } from "@/lib/theme";
 
 interface StoreSettingsFormProps {
   store: {
@@ -35,7 +36,7 @@ interface StoreSettingsFormProps {
   };
 }
 
-const DEFAULT_PRIMARY = "#78232F";
+const DEFAULT_PRIMARY = DEFAULT_STORE_PRIMARY;
 
 function isValidHex(hex: string): boolean {
   return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(hex.trim());

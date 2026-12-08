@@ -7,6 +7,7 @@ import { StoreCatalogView } from "@/components/public/StoreCatalogView";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { formatCurrencyARS } from "@/lib/format";
 import { getContrastTextColor } from "@/lib/utils";
+import { DEFAULT_STORE_PRIMARY } from "@/lib/theme";
 import type { StoreThemeColors } from "@/types/store";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +62,7 @@ export default async function StorePage({ params }: PageProps) {
   }
 
   const theme = (catalog.store.theme_colors as StoreThemeColors | null) ?? {};
-  const primaryColor = theme.primary || "#78232F";
+  const primaryColor = theme.primary || DEFAULT_STORE_PRIMARY;
   const contrastTextColor = getContrastTextColor(primaryColor);
 
   if (!catalog.available) {
@@ -126,13 +127,7 @@ export default async function StorePage({ params }: PageProps) {
             />
           ) : (
             // Sin foto: color del local con un halo de luz y la textura de papel
-            <div
-              className="absolute inset-0"
-              style={{
-                backgroundImage:
-                  "radial-gradient(120% 90% at 85% 0%, rgba(255,255,255,0.22), transparent 55%), var(--paper-grain)",
-              }}
-            />
+            <div className="absolute inset-0 cover-glow" />
           )}
 
           {/* Velo para que el texto blanco se lea sobre cualquier foto */}

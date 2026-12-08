@@ -26,44 +26,39 @@ export function ProductCard({
   const isAvailable = product.is_available ?? true;
   const hasOptions = product.option_groups.length > 0;
 
-  const handleAdd = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!isAvailable) return;
+  const handleAdd = () => {
     if (hasOptions) onSelect(product);
     else onQuickAdd(product);
   };
 
+  // `relative z-10`: queda por encima del botón que cubre la tarjeta
   const addButton = isAvailable && (
     <motion.button
       type="button"
       onClick={handleAdd}
       whileTap={{ scale: 0.97 }}
       aria-label={hasOptions ? `Elegir opciones de ${product.name}` : `Agregar ${product.name}`}
-      className="w-10 h-10 rounded-full bg-brand text-brand-contrast shadow-md shadow-black/15 flex items-center justify-center ring-4 ring-surface hover:bg-brand-dark transition-colors focus-visible:outline-none focus-visible:ring-brand/40"
+      className="relative z-10 w-10 h-10 rounded-full bg-brand text-brand-contrast shadow-md shadow-black/15 flex items-center justify-center ring-4 ring-surface hover:bg-brand-dark transition-colors focus-visible:outline-none focus-visible:ring-brand/40"
     >
-      <Plus className="w-5 h-5" strokeWidth={2.5} />
+      <Plus className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
     </motion.button>
   );
 
   return (
     <article
-      onClick={() => isAvailable && onSelect(product)}
-      role={isAvailable ? "button" : undefined}
-      tabIndex={isAvailable ? 0 : -1}
-      aria-disabled={!isAvailable || undefined}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return; // Enter en el botón "+"
-        if (isAvailable && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          onSelect(product);
-        }
-      }}
-      className={`group relative flex gap-4 py-5 rounded-xl transition-colors ${
-        isAvailable
-          ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-4"
-          : "cursor-not-allowed"
+      className={`group relative flex gap-4 py-5 rounded-xl ${
+        isAvailable ? "cursor-pointer" : "cursor-not-allowed"
       }`}
     >
+      {/* Toda la tarjeta abre el plato con un botón hermano del "+", no uno anidado */}
+      {isAvailable && (
+        <button
+          type="button"
+          onClick={() => onSelect(product)}
+          aria-label={`Ver ${product.name}`}
+          className="absolute inset-0 z-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-4"
+        />
+      )}
       <div className={`flex-1 min-w-0 ${isAvailable ? "" : "opacity-55"}`}>
         <div className="flex items-baseline gap-2">
           <h3

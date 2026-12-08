@@ -230,19 +230,14 @@ export async function ordersByCustomer(store: TestStore, name: string) {
 
 // ─── Pantallas ──────────────────────────────────────────────────────────────
 
-/** Sin WhatsApp real: se registra la URL que se iba a abrir. */
+/**
+ * Sin WhatsApp real: devuelve el mensaje del link "Enviar por WhatsApp" de la pantalla de éxito
+ * (el checkout ya no abre WhatsApp solo; lo abre ese botón).
+ */
 export async function captureWhatsApp(page: Page) {
-  await page.addInitScript(() => {
-    const opened: string[] = [];
-    (window as unknown as { __opened: string[] }).__opened = opened;
-    window.open = (url) => {
-      opened.push(String(url));
-      return null;
-    };
-  });
   return async () => {
-    const urls = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
-    return decodeURIComponent((urls.at(-1) ?? "").replace(/\+/g, " "));
+    const href = await page.getByRole("link", { name: "Enviar por WhatsApp" }).getAttribute("href");
+    return decodeURIComponent((href ?? "").replace(/\+/g, " "));
   };
 }
 

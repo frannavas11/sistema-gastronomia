@@ -31,6 +31,7 @@ import {
   Field,
   OrderPlacedView,
   PaymentAliasBox,
+  paymentAliasHint,
   type PlacedOrder,
 } from "./checkout/CheckoutParts";
 
@@ -129,6 +130,8 @@ export function CheckoutModal({
   const isCash = paymentMethod === "cash";
   const cashAmount = isCash ? parseAmountInput(cashInput) : null;
   const change = cashAmount !== null ? formatChange(total, cashAmount) : null;
+  /** Transferencia y Mercado Pago se pagan al mismo alias/CBU del local. */
+  const aliasHint = paymentAliasHint(paymentMethod);
 
   const validate = () => {
     const next: Record<string, string> = {};
@@ -139,7 +142,10 @@ export function CheckoutModal({
       next.cash = `El monto tiene que ser igual o mayor al total (${formatCurrencyARS(total)}).`;
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    // Llevar al usuario al primer campo a corregir
+    const firstInvalid = (["name", "phone", "address", "cash"] as const).find((key) => next[key]);
+    if (firstInvalid) document.getElementById(ids[firstInvalid])?.focus();
+    return !firstInvalid;
   };
 
   const handleClose = () => {
@@ -236,7 +242,8 @@ export function CheckoutModal({
       deliveryType,
     });
 
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    // Sin window.open automático: después de un await, iOS y los navegadores de Instagram o
+    // Facebook lo bloquean. El botón de la pantalla de éxito abre WhatsApp en todos.
     setPlacedOrder({ orderId: result.orderId, whatsappUrl, total: result.total });
     requestRef.current = null;
     // Se vacía ya: si el celular cierra la pestaña al ir a WhatsApp, no se vuelve a pedir lo mismo
@@ -274,7 +281,8 @@ export function CheckoutModal({
           {placedOrder ? (
             <OrderPlacedView
               placedOrder={placedOrder}
-              paymentAlias={paymentMethod === "transfer" ? (store.payment_alias ?? null) : null}
+              paymentAlias={aliasHint ? (store.payment_alias ?? null) : null}
+              paymentMethod={paymentMethod}
               onClose={handleClose}
             />
           ) : (
@@ -392,6 +400,7 @@ export function CheckoutModal({
                   <legend className="eyebrow text-text-tertiary mb-2.5">Tus datos</legend>
                   <Field
                     id={ids.name}
+                    name="name"
                     label="Nombre y apellido"
                     autoComplete="name"
                     maxLength={80}
@@ -402,6 +411,7 @@ export function CheckoutModal({
                   />
                   <Field
                     id={ids.phone}
+                    name="tel"
                     label="WhatsApp / teléfono"
                     type="tel"
                     autoComplete="tel"
@@ -409,12 +419,13 @@ export function CheckoutModal({
                     maxLength={30}
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="11 1234 5678"
+                    placeholder="261 123 4567"
                     error={errors.phone}
                   />
                   {isDelivery && (
                     <Field
                       id={ids.address}
+                      name="street-address"
                       label="Dirección de entrega"
                       autoComplete="street-address"
                       maxLength={200}
@@ -433,14 +444,18 @@ export function CheckoutModal({
                   onChange={setPaymentMethod}
                 />
 
-                {paymentMethod === "transfer" && store.payment_alias && (
-                  <PaymentAliasBox alias={store.payment_alias} />
+                {aliasHint && store.payment_alias && (
+                  <div className="-mt-4">
+                    <PaymentAliasBox alias={store.payment_alias} />
+                    <p className="mt-1.5 text-[11px] text-text-tertiary px-1">{aliasHint}</p>
+                  </div>
                 )}
 
                 {isCash && (
                   <div className="-mt-4">
                     <Field
                       id={ids.cash}
+                      name="cash_amount"
                       label="¿Con cuánto abonás? (para llevar vuelto)"
                       inputMode="numeric"
                       autoComplete="off"
@@ -473,6 +488,7 @@ export function CheckoutModal({
                   </label>
                   <textarea
                     id={ids.notes}
+                    name="notes"
                     rows={2}
                     maxLength={500}
                     value={generalNotes}

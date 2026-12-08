@@ -16,7 +16,6 @@ interface UseOrdersRealtimeParams {
   storeId: string;
   onInsert: (row: OrderRealtimeRow) => void;
   onUpdate: (row: OrderRealtimeRow) => void;
-  onDelete?: (id: number) => void;
   /** Volver a traer los pedidos: Realtime no reenvía lo que pasó mientras no había conexión. */
   onResync: () => void;
 }
@@ -31,21 +30,18 @@ export function useOrdersRealtime({
   storeId,
   onInsert,
   onUpdate,
-  onDelete,
   onResync,
 }: UseOrdersRealtimeParams) {
   const insertRef = useRef(onInsert);
   const updateRef = useRef(onUpdate);
-  const deleteRef = useRef(onDelete);
   const resyncRef = useRef(onResync);
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
     insertRef.current = onInsert;
     updateRef.current = onUpdate;
-    deleteRef.current = onDelete;
     resyncRef.current = onResync;
-  }, [onInsert, onUpdate, onDelete, onResync]);
+  }, [onInsert, onUpdate, onResync]);
 
   useEffect(() => {
     if (!storeId) return;
@@ -78,16 +74,9 @@ export function useOrdersRealtime({
           }
         },
       )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "orders", filter },
-        (payload) => {
-          const row = payload.old as Partial<OrderRow>;
-          if (typeof row.id === "number") {
-            deleteRef.current?.(row.id);
-          }
-        },
-      )
+      // Sin DELETE a propósito: Supabase no aplica RLS ni `filter` a los borrados, así que
+      // llegarían ids de pedidos de otros locales. Los borrados de otra pestaña o dispositivo
+      // se reflejan al resincronizar (volver a la pestaña o reconectar).
       // El canal puede unirse bien y aun así fallar la suscripción a la tabla (ej. permisos)
       .on("system", {}, (payload: { status?: string; message?: string }) => {
         if (!active || payload.status !== "error") return;

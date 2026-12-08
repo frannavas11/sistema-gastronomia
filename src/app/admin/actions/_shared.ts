@@ -11,7 +11,7 @@ export type ActionResult<T extends object = object> =
   | ({ success: true } & T)
   | { success: false; error: string };
 
-export const DEFAULT_PRIMARY = "#78232F";
+export { DEFAULT_STORE_PRIMARY as DEFAULT_PRIMARY } from "@/lib/theme";
 
 /**
  * Valida que la sesión actual pertenezca a un usuario autenticado
@@ -87,7 +87,10 @@ export async function removeStoredImage(
   const marker = `/storage/v1/object/public/store-assets/${storeId}/`;
   const idx = url.indexOf(marker);
   if (idx === -1) return;
-  const path = `${storeId}/${url.slice(idx + marker.length).split("?")[0]}`;
+  const fileName = url.slice(idx + marker.length).split(/[?#]/)[0];
+  // Las subidas son siempre `${storeId}/<archivo>`: un solo segmento, sin rutas ni codificación
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(fileName) || fileName.includes("..")) return;
+  const path = `${storeId}/${fileName}`;
   await db.storage.from("store-assets").remove([path]).catch(() => {});
 }
 

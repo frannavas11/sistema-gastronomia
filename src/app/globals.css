@@ -210,6 +210,13 @@
   background-size: 180px 180px;
 }
 
+/* Portada sin foto: halo de luz sobre el color del local, con la textura de papel */
+@utility cover-glow {
+  background-image:
+    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, white 22%, transparent), transparent 55%),
+    var(--paper-grain);
+}
+
 /* Perforado de ticket (se usa en la cuenta del checkout y las comandas) */
 @utility perforation {
   height: 1px;
