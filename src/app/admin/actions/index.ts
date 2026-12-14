@@ -1,6 +1,7 @@
 export {
   toggleStoreOpenStatus,
   setStorePause,
+  saveDeliveryZones,
   updateOpeningHours,
   updateStoreSettings,
   uploadStoreImage,

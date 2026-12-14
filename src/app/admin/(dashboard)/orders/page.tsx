@@ -22,6 +22,7 @@ export default async function AdminOrdersPage() {
     productsResult,
     optionGroupsResult,
     openTableOrdersResult,
+    zonesResult,
   ] = await Promise.all([
     supabase
       .from("orders")
@@ -55,6 +56,12 @@ export default async function AdminOrdersPage() {
       .is("paid_at", null)
       .or(NOT_CANCELLED_FILTER)
       .order("created_at", { ascending: true }),
+    // Zonas de envío para los pedidos de mostrador a domicilio
+    supabase
+      .from("delivery_zones")
+      .select("id, name, fee")
+      .eq("store_id", store.id)
+      .order("display_order", { ascending: true }),
   ]);
 
   const error =
@@ -62,7 +69,8 @@ export default async function AdminOrdersPage() {
     categoriesResult.error ??
     productsResult.error ??
     optionGroupsResult.error ??
-    openTableOrdersResult.error;
+    openTableOrdersResult.error ??
+    zonesResult.error;
   if (error) throw new Error(`No se pudieron cargar los pedidos: ${error.message}`);
 
   const posCatalog = buildCatalogTree({
@@ -81,7 +89,12 @@ export default async function AdminOrdersPage() {
       storeId={store.id}
       orders={ordersResult.data ?? []}
       limit={ORDERS_LIMIT}
-      store={{ id: store.id, name: store.name, delivery_cost: store.delivery_cost }}
+      store={{
+        id: store.id,
+        name: store.name,
+        delivery_cost: store.delivery_cost,
+        delivery_zones: (zonesResult.data ?? []).map((z) => ({ id: z.id, name: z.name, fee: Number(z.fee) })),
+      }}
       posCatalog={posCatalog}
       openTableOrders={openTableOrdersResult.data ?? []}
     />

@@ -104,6 +104,40 @@ export function Field({
   );
 }
 
+/** Select con el mismo aspecto y accesibilidad que `Field`. */
+export function SelectField({
+  id,
+  label,
+  error,
+  children,
+  ...select
+}: { id: string; label: string; error?: string } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const errorId = `${id}-error`;
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-medium text-text-secondary mb-1.5">
+        {label}
+      </label>
+      <select
+        id={id}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={`w-full min-h-[48px] px-4 rounded-2xl border bg-background text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand focus:bg-surface transition-colors ${
+          error ? "border-error" : "border-border"
+        }`}
+        {...select}
+      >
+        {children}
+      </select>
+      {error && (
+        <p id={errorId} role="alert" className="text-[11px] text-error mt-1">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Caja con el alias/CBU del local y botón para copiarlo. */
 export function PaymentAliasBox({ alias }: { alias: string }) {
   const [copied, setCopied] = useState(false);

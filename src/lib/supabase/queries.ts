@@ -46,7 +46,7 @@ export const getStoreCatalog = cache(
     }
 
     // 2. Consultar en paralelo: categorías activas, productos activos y modificadores
-    const [categoriesResult, productsResult, optionGroupsResult] =
+    const [categoriesResult, productsResult, optionGroupsResult, zonesResult] =
       await Promise.all([
         supabase
           .from("categories")
@@ -73,9 +73,16 @@ export const getStoreCatalog = cache(
           `,
           )
           .eq("store_id", store.id),
+        supabase
+          .from("delivery_zones")
+          .select("id, name, fee")
+          .eq("store_id", store.id)
+          .order("display_order", { ascending: true })
+          .order("name", { ascending: true }),
       ]);
 
-    const error = categoriesResult.error ?? productsResult.error ?? optionGroupsResult.error;
+    const error =
+      categoriesResult.error ?? productsResult.error ?? optionGroupsResult.error ?? zonesResult.error;
     if (error) throw new Error(`No se pudo consultar la carta: ${error.message}`);
 
     const categories = buildCatalogTree({
@@ -92,6 +99,7 @@ export const getStoreCatalog = cache(
       available: true,
       store,
       categories,
+      deliveryZones: (zonesResult.data ?? []).map((z) => ({ id: z.id, name: z.name, fee: Number(z.fee) })),
     };
   },
 );

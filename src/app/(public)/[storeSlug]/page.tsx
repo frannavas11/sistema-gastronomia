@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { formatCurrencyARS } from "@/lib/format";
 import { getContrastTextColor } from "@/lib/utils";
 import { DEFAULT_STORE_PRIMARY } from "@/lib/theme";
+import { minZoneFee } from "@/lib/deliveryZones";
 import type { StoreThemeColors } from "@/types/store";
 
 export const dynamic = "force-dynamic";
@@ -97,9 +98,10 @@ export default async function StorePage({ params }: PageProps) {
     );
   }
 
-  const { store, categories } = catalog;
+  const { store, categories, deliveryZones } = catalog;
   const isOpen = store.is_open !== false;
   const hasDeliveryCost = (store.delivery_cost ?? 0) > 0;
+  const cheapestZoneFee = minZoneFee(deliveryZones);
   const hasMinOrder = (store.min_order_amount ?? 0) > 0;
 
   return (
@@ -200,11 +202,15 @@ export default async function StorePage({ params }: PageProps) {
                   <Bike className="w-3.5 h-3.5" />
                   Envío{" "}
                   <strong className="font-semibold tabular-nums">
-                    {hasDeliveryCost
-                      ? formatCurrencyARS(store.delivery_cost!)
-                      : store.delivery_cost === 0
-                        ? "gratis"
-                        : "a convenir"}
+                    {cheapestZoneFee !== null
+                      ? cheapestZoneFee > 0
+                        ? `desde ${formatCurrencyARS(cheapestZoneFee)}`
+                        : "según tu zona"
+                      : hasDeliveryCost
+                        ? formatCurrencyARS(store.delivery_cost!)
+                        : store.delivery_cost === 0
+                          ? "gratis"
+                          : "a convenir"}
                   </strong>
                 </span>
 
@@ -245,7 +251,7 @@ export default async function StorePage({ params }: PageProps) {
         </div>
       )}
 
-      <StoreCatalogView store={store} categories={categories} />
+      <StoreCatalogView store={store} categories={categories} deliveryZones={deliveryZones} />
     </div>
   );
 }

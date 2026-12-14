@@ -236,7 +236,14 @@ export function OrderTicket({
         {isDelivery && order.delivery_address && (
           <p className="mt-1 flex items-start gap-1.5 text-sm text-text-secondary">
             <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            {order.delivery_address}
+            <span className="min-w-0 break-words">
+              {order.delivery_address}
+              {order.delivery_zone && (
+                <span className="ml-1.5 inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-light text-brand-fg">
+                  {order.delivery_zone}
+                </span>
+              )}
+            </span>
           </p>
         )}
       </div>

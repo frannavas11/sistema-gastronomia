@@ -31,6 +31,7 @@ import { PosSegmented } from "./pos/PosSegmented";
 import { PosProductConfigurator } from "./pos/PosProductConfigurator";
 import { PosCatalogPanel } from "./pos/PosCatalogPanel";
 import type { AdminOrder } from "@/types/orders";
+import type { DeliveryZone } from "@/lib/deliveryZones";
 import type {
   CategoryWithProducts,
   DeliveryType,
@@ -45,6 +46,8 @@ interface PosStore {
   id: string;
   name: string;
   delivery_cost: number | null;
+  /** Vacío = costo de envío único. */
+  delivery_zones: DeliveryZone[];
 }
 
 interface CreateManualOrderModalProps {
@@ -117,6 +120,7 @@ export function CreateManualOrderModal({
     name: useId(),
     phone: useId(),
     address: useId(),
+    zone: useId(),
     cash: useId(),
     notes: useId(),
   };
@@ -138,6 +142,7 @@ export function CreateManualOrderModal({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryZoneId, setDeliveryZoneId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<ManualPayment>("cash");
   const [cashInput, setCashInput] = useState("");
   const [notes, setNotes] = useState("");
@@ -225,7 +230,13 @@ export function CreateManualOrderModal({
   const isDineIn = deliveryType === "dine_in";
   const tableNumber = normalizeTableNumber(tableInput);
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
-  const deliveryFee = isDelivery ? Number(store.delivery_cost ?? 0) : 0;
+  const hasZones = store.delivery_zones.length > 0;
+  const selectedZone = store.delivery_zones.find((z) => z.id === deliveryZoneId) ?? null;
+  const deliveryFee = isDelivery
+    ? hasZones
+      ? (selectedZone?.fee ?? 0)
+      : Number(store.delivery_cost ?? 0)
+    : 0;
   const total = subtotal + deliveryFee;
 
   // En mesa el pago se define al cobrar: no hay forma de pago ni "abona con"
@@ -245,9 +256,10 @@ export function CreateManualOrderModal({
       isDelivery && deliveryAddress.trim().length < 3
         ? "La dirección es obligatoria para envíos."
         : null,
+    zone: isDelivery && hasZones && !selectedZone ? "Elegí la zona de envío." : null,
     cash: cashTooLow ? `El monto tiene que ser igual o mayor al total (${formatCurrencyARS(total)}).` : null,
   };
-  const hasErrors = Boolean(errors.table || errors.phone || errors.address || errors.cash);
+  const hasErrors = Boolean(errors.table || errors.phone || errors.address || errors.zone || errors.cash);
 
   const handleDeliveryTypeChange = (value: DeliveryType) => {
     setDeliveryType(value);
@@ -305,6 +317,7 @@ export function CreateManualOrderModal({
     setCustomerName("");
     setCustomerPhone("");
     setDeliveryAddress("");
+    setDeliveryZoneId("");
     setPaymentMethod("cash");
     setCashInput("");
     setNotes("");
@@ -331,6 +344,7 @@ export function CreateManualOrderModal({
         customerName: isDineIn ? undefined : customerName.trim() || undefined,
         customerPhone: isDelivery ? customerPhone.trim() || undefined : undefined,
         deliveryAddress: isDelivery ? deliveryAddress.trim() : null,
+        deliveryZoneId: isDelivery && selectedZone ? selectedZone.id : null,
         paymentMethod: isDineIn ? "cash" : paymentMethod,
         cashAmount: isCash ? cashAmount : null,
         notes: notes.trim() || null,
@@ -515,7 +529,13 @@ export function CreateManualOrderModal({
                     <div className="flex justify-between text-text-secondary">
                       <dt>Envío</dt>
                       <dd className="tabular-nums">
-                        {deliveryFee > 0 ? formatCurrencyARS(deliveryFee) : "A convenir"}
+                        {hasZones && !selectedZone
+                          ? "Elegí la zona"
+                          : deliveryFee > 0
+                            ? formatCurrencyARS(deliveryFee)
+                            : hasZones
+                              ? "Gratis"
+                              : "A convenir"}
                       </dd>
                     </div>
                   )}
@@ -602,7 +622,7 @@ export function CreateManualOrderModal({
                     autoComplete="off"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="11 1234 5678"
+                    placeholder="261 123 4567"
                     aria-invalid={showErrors && errors.phone ? true : undefined}
                     className={`${INPUT_CLASS} tabular-nums ${
                       showErrors && errors.phone ? "border-error" : "border-border"
@@ -633,6 +653,37 @@ export function CreateManualOrderModal({
                     />
                     {showErrors && errors.address && (
                       <p className="text-[11px] text-error mt-1">{errors.address}</p>
+                    )}
+                  </div>
+                )}
+
+                {isDelivery && hasZones && (
+                  <div>
+                    <label htmlFor={ids.zone} className="block text-xs font-medium text-text-secondary mb-1">
+                      Zona de envío
+                    </label>
+                    <select
+                      id={ids.zone}
+                      required
+                      value={deliveryZoneId}
+                      onChange={(e) => setDeliveryZoneId(e.target.value)}
+                      aria-invalid={showErrors && errors.zone ? true : undefined}
+                      aria-describedby={showErrors && errors.zone ? `${ids.zone}-error` : undefined}
+                      className={`${INPUT_CLASS} ${showErrors && errors.zone ? "border-error" : "border-border"}`}
+                    >
+                      <option value="" disabled>
+                        Elegí la zona…
+                      </option>
+                      {store.delivery_zones.map((zone) => (
+                        <option key={zone.id} value={zone.id}>
+                          {zone.name} · {zone.fee > 0 ? formatCurrencyARS(zone.fee) : "gratis"}
+                        </option>
+                      ))}
+                    </select>
+                    {showErrors && errors.zone && (
+                      <p id={`${ids.zone}-error`} className="text-[11px] text-error mt-1">
+                        {errors.zone}
+                      </p>
                     )}
                   </div>
                 )}

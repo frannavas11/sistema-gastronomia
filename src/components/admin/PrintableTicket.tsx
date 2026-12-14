@@ -85,6 +85,7 @@ function OrderComanda({ order, storeName }: { order: AdminOrder; storeName: stri
           <div>Cliente: {order.customer_name}</div>
           {phone && <div>Tel: {phone}</div>}
           {isDelivery && order.delivery_address && <div>Dir: {order.delivery_address}</div>}
+          {isDelivery && order.delivery_zone && <div>Zona: {order.delivery_zone}</div>}
           <div className="pt-sep" />
         </>
       )}

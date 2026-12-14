@@ -10,6 +10,7 @@ import {
   insertOrderWithItems,
   isUuid,
   priceOrderItems,
+  resolveDeliveryFee,
   roundMoney,
   validateOrderItemsInput,
   type OrderItemInput,
@@ -32,6 +33,8 @@ interface CreateOrderBody {
   customer_phone: string;
   delivery_type: DeliveryType;
   delivery_address?: string | null;
+  /** Zona de envío elegida (obligatoria si el local cargó zonas y es envío a domicilio). */
+  delivery_zone_id?: string | null;
   payment_method: PaymentMethod;
   /** Monto con el que abona en efectivo (para calcular el vuelto). Sólo aplica a 'cash'. */
   cash_amount?: number | string | null;
@@ -226,9 +229,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // Costo de envío según tipo de entrega
-    const deliveryFee =
-      body.delivery_type === "delivery" ? roundMoney(Number(store.delivery_cost ?? 0)) : 0;
+    // Costo de envío según tipo de entrega (zona del local o costo único), siempre de la DB
+    const { fee: deliveryFee, zone: deliveryZone } =
+      body.delivery_type === "delivery"
+        ? await resolveDeliveryFee(supabase, store.id, store.delivery_cost, body.delivery_zone_id)
+        : { fee: 0, zone: null };
     const calculatedTotal = roundMoney(calculatedSubtotal + deliveryFee);
     if (calculatedTotal > MAX_MONETARY_AMOUNT) {
       return NextResponse.json(
@@ -280,6 +285,7 @@ export async function POST(request: Request) {
         delivery_type: body.delivery_type,
         delivery_address:
           body.delivery_type === "delivery" ? deliveryAddress : null,
+        delivery_zone: deliveryZone,
         delivery_fee: deliveryFee,
         payment_method: body.payment_method,
         cash_amount: cashAmount,

@@ -3,6 +3,7 @@
 import type { Json } from "@/types/supabase";
 import { MAX_IMAGE_BYTES } from "@/lib/image";
 import { cleanWhatsAppNumber } from "@/lib/whatsapp";
+import { validateDeliveryZones, type DeliveryZoneInput } from "@/lib/deliveryZones";
 import {
   getOpenState,
   nextOpeningAfter,
@@ -57,6 +58,78 @@ export async function setStorePause(storeId: string, paused: boolean) {
     const { error } = await db.from("stores").update({ closed_until: closedUntil }).eq("id", storeId);
     if (error) throw new Error(`Error al actualizar el estado del local: ${error.message}`);
     return { state: getOpenState({ ...store, closed_until: closedUntil }, now) };
+  });
+}
+
+/**
+ * Guarda la lista completa de zonas de envío del local: actualiza las existentes (mismo id,
+ * para no invalidar la zona que un cliente tenga elegida), crea las nuevas y borra las que
+ * ya no están. Lista vacía = vuelve al costo de envío único.
+ */
+export async function saveDeliveryZones(payload: { storeId: string; zones: DeliveryZoneInput[] }) {
+  return ownerAction(payload.storeId, ["/admin/settings", "/admin/orders"], async ({ db }) => {
+    const storeId = payload.storeId;
+    const zones = validateDeliveryZones(payload.zones);
+
+    const { data: existing, error: readError } = await db
+      .from("delivery_zones")
+      .select("id, name")
+      .eq("store_id", storeId);
+    if (readError || !existing) throw new Error("No se pudieron leer las zonas actuales.");
+
+    const existingById = new Map(existing.map((z) => [z.id, z.name]));
+    const kept = zones.filter((z) => z.id && existingById.has(z.id));
+    const created = zones.filter((z) => !z.id || !existingById.has(z.id));
+
+    // 1. Borrar las que se quitaron
+    const keptIds = kept.map((z) => z.id as string);
+    const removeQuery = db.from("delivery_zones").delete().eq("store_id", storeId);
+    const { error: deleteError } =
+      keptIds.length > 0 ? await removeQuery.not("id", "in", `(${keptIds.join(",")})`) : await removeQuery;
+    if (deleteError) throw new Error(`Error al borrar zonas: ${deleteError.message}`);
+
+    // 2. Renombres: primero un nombre temporal, para que intercambiar dos nombres no choque
+    //    con la restricción única (store_id, name)
+    const renamed = kept.filter((z) => existingById.get(z.id as string) !== z.name);
+    for (const zone of renamed) {
+      const { error } = await db
+        .from("delivery_zones")
+        .update({ name: `~${zone.id}`.slice(0, 60) })
+        .eq("id", zone.id as string)
+        .eq("store_id", storeId);
+      if (error) throw new Error(`Error al renombrar la zona "${zone.name}": ${error.message}`);
+    }
+
+    // 3. Valores finales y orden (el de la lista)
+    for (const zone of kept) {
+      const { error } = await db
+        .from("delivery_zones")
+        .update({ name: zone.name, fee: zone.fee, display_order: zones.indexOf(zone) })
+        .eq("id", zone.id as string)
+        .eq("store_id", storeId);
+      if (error) throw new Error(`Error al guardar la zona "${zone.name}": ${error.message}`);
+    }
+
+    // 4. Zonas nuevas
+    if (created.length > 0) {
+      const { error } = await db.from("delivery_zones").insert(
+        created.map((zone) => ({
+          store_id: storeId,
+          name: zone.name,
+          fee: zone.fee,
+          display_order: zones.indexOf(zone),
+        })),
+      );
+      if (error) throw new Error(`Error al crear zonas: ${error.message}`);
+    }
+
+    const { data: saved, error: savedError } = await db
+      .from("delivery_zones")
+      .select("id, name, fee")
+      .eq("store_id", storeId)
+      .order("display_order", { ascending: true });
+    if (savedError || !saved) throw new Error("Las zonas se guardaron, pero no se pudieron releer.");
+    return { zones: saved.map((z) => ({ id: z.id, name: z.name, fee: Number(z.fee) })) };
   });
 }
 

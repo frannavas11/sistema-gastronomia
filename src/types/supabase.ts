@@ -49,6 +49,41 @@ export type Database = {
           },
         ]
       }
+      delivery_zones: {
+        Row: {
+          created_at: string
+          display_order: number
+          fee: number
+          id: string
+          name: string
+          store_id: string
+        }
+        Insert: {
+          created_at?: string
+          display_order?: number
+          fee?: number
+          id?: string
+          name: string
+          store_id: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          fee?: number
+          id?: string
+          name?: string
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_zones_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           id: string
@@ -107,6 +142,7 @@ export type Database = {
           delivery_address: string | null
           delivery_fee: number | null
           delivery_type: string
+          delivery_zone: string | null
           id: number
           notes: string | null
           origin: string
@@ -126,6 +162,7 @@ export type Database = {
           delivery_address?: string | null
           delivery_fee?: number | null
           delivery_type: string
+          delivery_zone?: string | null
           client_request_id?: string | null
           id?: never
           notes?: string | null
@@ -146,6 +183,7 @@ export type Database = {
           delivery_address?: string | null
           delivery_fee?: number | null
           delivery_type?: string
+          delivery_zone?: string | null
           client_request_id?: string | null
           id?: never
           notes?: string | null

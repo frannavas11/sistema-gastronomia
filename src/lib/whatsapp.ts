@@ -8,6 +8,8 @@ export interface WhatsAppOrderParams {
   customer_phone: string;
   delivery_type: DeliveryType;
   delivery_address?: string | null;
+  /** Barrio o zona de envío elegida, si el local cargó zonas. */
+  delivery_zone?: string | null;
   payment_method: PaymentMethod | string;
   /** Monto con el que abona en efectivo (para informar el vuelto). */
   cash_amount?: number | null;
@@ -73,6 +75,7 @@ export function formatWhatsAppOrderMessage(params: WhatsAppOrderParams): string 
     customer_phone,
     delivery_type,
     delivery_address,
+    delivery_zone,
     payment_method,
     cash_amount,
     notes,
@@ -107,6 +110,9 @@ export function formatWhatsAppOrderMessage(params: WhatsAppOrderParams): string 
 
   if (isDelivery && delivery_address) {
     lines.push(`📍 *Dirección:* ${delivery_address}`);
+  }
+  if (isDelivery && delivery_zone) {
+    lines.push(`🗺️ *Zona:* ${delivery_zone}`);
   }
 
   lines.push("");

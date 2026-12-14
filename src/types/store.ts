@@ -1,4 +1,5 @@
 import type { Tables } from "./supabase";
+import type { DeliveryZone } from "@/lib/deliveryZones";
 
 export type Store = Pick<
   Tables<"stores">,
@@ -44,7 +45,13 @@ export interface StoreThemeColors {
 
 /** Catálogo de un local activo, o datos mínimos de uno suspendido/vencido (sin carta). */
 export type CatalogData =
-  | { available: true; store: Store; categories: CategoryWithProducts[] }
+  | {
+      available: true;
+      store: Store;
+      categories: CategoryWithProducts[];
+      /** Vacío = el local usa el costo de envío único. */
+      deliveryZones: DeliveryZone[];
+    }
   | {
       available: false;
       store: Pick<Store, "name" | "logo_url" | "banner_url" | "theme_colors">;

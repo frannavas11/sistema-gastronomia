@@ -4,6 +4,7 @@ import {
   MAX_MONETARY_AMOUNT,
   insertOrderWithItems,
   priceOrderItems,
+  resolveDeliveryFee,
   roundMoney,
   validateOrderItemsInput,
   type OrderItemInput,
@@ -47,6 +48,8 @@ export async function createManualOrder(payload: {
   customerName?: string;
   customerPhone?: string;
   deliveryAddress?: string | null;
+  /** Zona de envío (obligatoria si el local cargó zonas y es envío a domicilio). */
+  deliveryZoneId?: string | null;
   paymentMethod: "cash" | "transfer" | "card";
   cashAmount?: number | null;
   notes?: string | null;
@@ -128,6 +131,7 @@ export async function createManualOrder(payload: {
     const { processedItems, subtotal } = await priceOrderItems(db, storeId, payload.items);
 
     let deliveryFee = 0;
+    let deliveryZone: string | null = null;
     if (isDelivery) {
       const { data: storeRow, error: storeError } = await db
         .from("stores")
@@ -135,7 +139,12 @@ export async function createManualOrder(payload: {
         .eq("id", storeId)
         .single();
       if (storeError || !storeRow) throw new Error("Comercio no encontrado.");
-      deliveryFee = Number(storeRow.delivery_cost ?? 0);
+      ({ fee: deliveryFee, zone: deliveryZone } = await resolveDeliveryFee(
+        db,
+        storeId,
+        storeRow.delivery_cost,
+        payload.deliveryZoneId,
+      ));
     }
     const total = roundMoney(subtotal + deliveryFee);
     if (total > MAX_MONETARY_AMOUNT) {
@@ -165,6 +174,7 @@ export async function createManualOrder(payload: {
         customer_phone: customerPhone,
         delivery_type: payload.deliveryType,
         delivery_address: isDelivery ? deliveryAddress : null,
+        delivery_zone: deliveryZone,
         delivery_fee: deliveryFee,
         payment_method: paymentMethod,
         cash_amount: cashAmount,

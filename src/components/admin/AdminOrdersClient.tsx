@@ -12,6 +12,7 @@ import type { CategoryWithProducts } from "@/types/store";
 import { OrderTicket } from "./OrderTicket";
 import { PrintableTicket } from "./PrintableTicket";
 import { CreateManualOrderModal } from "./CreateManualOrderModal";
+import type { DeliveryZone } from "@/lib/deliveryZones";
 import { OpenTableCard } from "./OpenTableCard";
 import { CloseTableDialog } from "./CloseTableDialog";
 import { useOrderChime } from "./useOrderChime";
@@ -24,7 +25,7 @@ interface AdminOrdersClientProps {
   orders: AdminOrder[];
   limit: number;
   /** Datos mínimos del local para el POS de mostrador y los avisos por WhatsApp. */
-  store: { id: string; name: string; delivery_cost: number | null };
+  store: { id: string; name: string; delivery_cost: number | null; delivery_zones: DeliveryZone[] };
   /** Catálogo vendible (activo y disponible) para cargar pedidos manuales. */
   posCatalog: CategoryWithProducts[];
   /** Pedidos de mesa sin cobrar (dine_in, paid_at null, no cancelados), más viejos primero. */

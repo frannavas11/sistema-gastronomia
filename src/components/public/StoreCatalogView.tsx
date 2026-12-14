@@ -10,6 +10,7 @@ import type {
   ConfiguredItemPayload,
 } from "@/types/store";
 import { reconcileCart } from "@/lib/cart";
+import type { DeliveryZone } from "@/lib/deliveryZones";
 import { normalizeSearch } from "@/lib/format";
 import { useCart } from "@/lib/store/useCartStore";
 import { CategoryPills } from "./CategoryPills";
@@ -21,9 +22,10 @@ import { CheckoutModal } from "./CheckoutModal";
 interface StoreCatalogViewProps {
   store: Store;
   categories: CategoryWithProducts[];
+  deliveryZones: DeliveryZone[];
 }
 
-export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
+export function StoreCatalogView({ store, categories, deliveryZones }: StoreCatalogViewProps) {
   const cart = useCart(store.slug);
   const [selectedProduct, setSelectedProduct] = useState<ProductWithOptions | null>(null);
   const [isVariantModalOpen, setIsVariantModalOpen] = useState(false);
@@ -228,6 +230,7 @@ export function StoreCatalogView({ store, categories }: StoreCatalogViewProps) {
 
       <CheckoutModal
         store={store}
+        deliveryZones={deliveryZones}
         items={cart.items}
         subtotal={cart.subtotal}
         isOpen={isCheckoutOpen}

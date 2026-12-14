@@ -31,12 +31,16 @@ import {
   Field,
   OrderPlacedView,
   PaymentAliasBox,
+  SelectField,
   paymentAliasHint,
   type PlacedOrder,
 } from "./checkout/CheckoutParts";
+import { minZoneFee, type DeliveryZone } from "@/lib/deliveryZones";
 
 interface CheckoutModalProps {
   store: Store;
+  /** Vacío = costo de envío único del local. */
+  deliveryZones: DeliveryZone[];
   items: CartItem[];
   subtotal: number;
   isOpen: boolean;
@@ -54,6 +58,7 @@ interface SavedCustomerProfile {
   customerPhone?: string;
   deliveryAddress?: string;
   deliveryType?: DeliveryType;
+  deliveryZoneId?: string;
 }
 
 function readCustomerProfile(): SavedCustomerProfile | null {
@@ -88,6 +93,7 @@ const PAYMENT_OPTIONS: Array<{ value: PaymentMethod; label: string; icon: Lucide
 
 export function CheckoutModal({
   store,
+  deliveryZones,
   items,
   subtotal,
   isOpen,
@@ -97,7 +103,14 @@ export function CheckoutModal({
   onOrderPlaced,
 }: CheckoutModalProps) {
   const router = useRouter();
-  const ids = { name: useId(), phone: useId(), address: useId(), notes: useId(), cash: useId() };
+  const ids = {
+    name: useId(),
+    phone: useId(),
+    address: useId(),
+    zone: useId(),
+    notes: useId(),
+    cash: useId(),
+  };
 
   const [deliveryType, setDeliveryType] = useState<DeliveryType>(() => {
     const saved = readCustomerProfile()?.deliveryType;
@@ -110,6 +123,11 @@ export function CheckoutModal({
   const [deliveryAddress, setDeliveryAddress] = useState(
     () => readCustomerProfile()?.deliveryAddress ?? "",
   );
+  /** La zona guardada sólo vale si el local todavía la tiene. */
+  const [deliveryZoneId, setDeliveryZoneId] = useState(() => {
+    const saved = readCustomerProfile()?.deliveryZoneId;
+    return deliveryZones.some((z) => z.id === saved) ? (saved as string) : "";
+  });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [generalNotes, setGeneralNotes] = useState("");
   const [cashInput, setCashInput] = useState("");
@@ -122,7 +140,15 @@ export function CheckoutModal({
   const requestRef = useRef<{ key: string; id: string | null } | null>(null);
 
   const isDelivery = deliveryType === "delivery";
-  const deliveryFee = isDelivery ? store.delivery_cost || 0 : 0;
+  const hasZones = deliveryZones.length > 0;
+  const selectedZone = deliveryZones.find((z) => z.id === deliveryZoneId) ?? null;
+  const cheapestZoneFee = minZoneFee(deliveryZones);
+  // Estimado para mostrar: el servidor recalcula el envío con la zona y los datos vigentes
+  const deliveryFee = isDelivery
+    ? hasZones
+      ? (selectedZone?.fee ?? 0)
+      : store.delivery_cost || 0
+    : 0;
   const total = subtotal + deliveryFee;
   const minOrder = store.min_order_amount || 0;
   const missingForMin = minOrder > 0 ? minOrder - subtotal : 0;
@@ -138,12 +164,13 @@ export function CheckoutModal({
     if (customerName.trim().length < 2) next.name = "Ingresá tu nombre y apellido.";
     if (customerPhone.replace(/\D/g, "").length < 8) next.phone = "Ingresá un teléfono válido (mín. 8 dígitos).";
     if (isDelivery && deliveryAddress.trim().length < 3) next.address = "Ingresá la dirección de entrega.";
+    if (isDelivery && hasZones && !selectedZone) next.zone = "Elegí tu barrio o zona.";
     if (isCash && cashInput.trim() && (cashAmount === null || cashAmount < total)) {
       next.cash = `El monto tiene que ser igual o mayor al total (${formatCurrencyARS(total)}).`;
     }
     setErrors(next);
     // Llevar al usuario al primer campo a corregir
-    const firstInvalid = (["name", "phone", "address", "cash"] as const).find((key) => next[key]);
+    const firstInvalid = (["name", "phone", "address", "zone", "cash"] as const).find((key) => next[key]);
     if (firstInvalid) document.getElementById(ids[firstInvalid])?.focus();
     return !firstInvalid;
   };
@@ -168,6 +195,7 @@ export function CheckoutModal({
       customer_phone: customerPhone.trim(),
       delivery_type: deliveryType,
       delivery_address: isDelivery ? deliveryAddress.trim() : null,
+      delivery_zone_id: isDelivery && selectedZone ? selectedZone.id : null,
       payment_method: paymentMethod,
       cash_amount: cashAmount,
       notes: generalNotes.trim() || null,
@@ -228,6 +256,7 @@ export function CheckoutModal({
     const whatsappUrl = buildWhatsAppUrl({
       ...order,
       orderId: result.orderId,
+      delivery_zone: isDelivery ? (selectedZone?.name ?? null) : null,
       store: { name: store.name, phone_whatsapp: store.phone_whatsapp },
       items,
       subtotal: result.subtotal,
@@ -240,6 +269,7 @@ export function CheckoutModal({
       customerPhone: order.customer_phone,
       deliveryAddress: isDelivery ? (order.delivery_address ?? "") : deliveryAddress.trim(),
       deliveryType,
+      deliveryZoneId: selectedZone?.id ?? deliveryZoneId,
     });
 
     // Sin window.open automático: después de un await, iOS y los navegadores de Instagram o
@@ -362,13 +392,19 @@ export function CheckoutModal({
                     <div className="flex justify-between text-text-secondary">
                       <dt>{isDelivery ? "Envío" : "Retiro en el local"}</dt>
                       <dd className="tabular-nums">
-                        {isDelivery
-                          ? deliveryFee > 0
-                            ? formatCurrencyARS(deliveryFee)
-                            : store.delivery_cost === 0
-                              ? "Gratis"
-                              : "A convenir"
-                          : "Gratis"}
+                        {!isDelivery
+                          ? "Gratis"
+                          : hasZones
+                            ? selectedZone
+                              ? selectedZone.fee > 0
+                                ? formatCurrencyARS(selectedZone.fee)
+                                : "Gratis"
+                              : "Elegí tu zona"
+                            : deliveryFee > 0
+                              ? formatCurrencyARS(deliveryFee)
+                              : store.delivery_cost === 0
+                                ? "Gratis"
+                                : "A convenir"}
                       </dd>
                     </div>
                     <div className="flex items-baseline justify-between pt-2">
@@ -387,7 +423,11 @@ export function CheckoutModal({
                   onChange={setDeliveryType}
                   hint={(v) =>
                     v === "delivery"
-                      ? (store.delivery_cost ?? 0) > 0
+                      ? cheapestZoneFee !== null
+                        ? cheapestZoneFee > 0
+                          ? `Desde ${formatCurrencyARS(cheapestZoneFee)}`
+                          : "Según zona"
+                        : (store.delivery_cost ?? 0) > 0
                         ? formatCurrencyARS(store.delivery_cost!)
                         : store.delivery_cost === 0
                           ? "Gratis"
@@ -434,6 +474,34 @@ export function CheckoutModal({
                       placeholder="Calle, número, piso/depto"
                       error={errors.address}
                     />
+                  )}
+                  {isDelivery && hasZones && (
+                    <SelectField
+                      id={ids.zone}
+                      name="delivery_zone"
+                      label="Barrio / zona"
+                      value={deliveryZoneId}
+                      onChange={(e) => {
+                        setDeliveryZoneId(e.target.value);
+                        if (errors.zone) {
+                          setErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.zone;
+                            return next;
+                          });
+                        }
+                      }}
+                      error={errors.zone}
+                    >
+                      <option value="" disabled>
+                        Elegí tu barrio…
+                      </option>
+                      {deliveryZones.map((zone) => (
+                        <option key={zone.id} value={zone.id}>
+                          {zone.name} · {zone.fee > 0 ? formatCurrencyARS(zone.fee) : "envío gratis"}
+                        </option>
+                      ))}
+                    </SelectField>
                   )}
                 </fieldset>
 

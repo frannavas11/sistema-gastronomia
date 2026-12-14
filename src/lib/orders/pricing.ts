@@ -343,6 +343,35 @@ export async function priceOrderItems(
 }
 
 /**
+ * Costo de envío de un pedido a domicilio, con los datos vigentes de la DB.
+ * - Local sin zonas: costo único `stores.delivery_cost` (zona null).
+ * - Local con zonas: la zona elegida es obligatoria y debe ser del local; se cobra su costo
+ *   y se devuelve su nombre para guardarlo en el pedido.
+ */
+export async function resolveDeliveryFee(
+  db: ServiceClient,
+  storeId: string,
+  defaultCost: number | null,
+  zoneId: unknown,
+): Promise<{ fee: number; zone: string | null }> {
+  const { data: zones, error } = await db
+    .from("delivery_zones")
+    .select("id, name, fee")
+    .eq("store_id", storeId);
+  if (error || !zones) {
+    throw new OrderValidationError("Error al consultar las zonas de envío.", 500);
+  }
+  if (zones.length === 0) return { fee: roundMoney(Number(defaultCost ?? 0)), zone: null };
+
+  if (!isUuid(zoneId)) throw new OrderValidationError("Elegí tu barrio o zona de envío.");
+  const zone = zones.find((z) => z.id === zoneId);
+  if (!zone) {
+    throw new OrderValidationError("La zona de envío elegida ya no está disponible. Elegí otra.");
+  }
+  return { fee: roundMoney(Number(zone.fee)), zone: zone.name };
+}
+
+/**
  * Inserta la orden y sus ítems en una transacción (función SQL `create_order`). Con un
  * `client_request_id` ya usado devuelve el pedido original en vez de duplicarlo.
  */

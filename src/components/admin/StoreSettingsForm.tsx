@@ -217,7 +217,7 @@ export function StoreSettingsForm({ store }: StoreSettingsFormProps) {
 
           <div>
             <label className="block text-xs font-medium text-text-secondary mb-1">
-              Costo de Envío Estándar ($)
+              Costo de Envío Estándar ($) · si no cargás zonas
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-tertiary">
