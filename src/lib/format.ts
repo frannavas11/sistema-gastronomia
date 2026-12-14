@@ -104,6 +104,39 @@ export function periodRangeAR(period: FinancePeriod, now: Date = new Date()): Pe
   };
 }
 
+/** Con qué se compara cada período (siempre hasta la misma hora que ahora). */
+export const PREVIOUS_PERIOD_LABELS: Record<FinancePeriod, string> = {
+  today: "el mismo día de la semana pasada",
+  "7d": "los 7 días anteriores",
+  "30d": "los 30 días anteriores",
+  month: "el mismo tramo del mes pasado",
+};
+
+/**
+ * Tramo anterior comparable: dura lo mismo que lo transcurrido del período actual, para no
+ * comparar un día a medias contra uno completo. Nunca se superpone con el período actual.
+ */
+export function previousRangeAR(
+  period: FinancePeriod,
+  now: Date = new Date(),
+): Pick<PeriodRange, "startIso" | "endIso"> {
+  const { startIso, dayKeys } = periodRangeAR(period, now);
+  let previousStartKey: string;
+  if (period === "month") {
+    previousStartKey = `${addDaysToKey(dayKeys[0], -1).slice(0, 8)}01`;
+  } else {
+    // "Hoy" se compara con el mismo día de la semana: un viernes no es como un jueves
+    previousStartKey = addDaysToKey(dayKeys[0], period === "today" ? -7 : -dayKeys.length);
+  }
+  const start = Date.parse(startIso);
+  const previousStart = Date.parse(startOfDayARIso(previousStartKey));
+  const previousEnd = Math.min(previousStart + (now.getTime() - start), start);
+  return {
+    startIso: new Date(previousStart).toISOString(),
+    endIso: new Date(previousEnd).toISOString(),
+  };
+}
+
 export const PAYMENT_LABELS: Record<string, string> = {
   cash: "Efectivo",
   transfer: "Transferencia",

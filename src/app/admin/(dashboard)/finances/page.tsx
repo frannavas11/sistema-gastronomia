@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { AlertTriangle, Banknote, Download } from "lucide-react";
+import { AlertTriangle, Banknote, ChartColumn, Download } from "lucide-react";
+import { Bar, FOCUS_RING, PeriodNav, formatPercent, pluralize } from "@/components/admin/FinanceParts";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { getOwnerContext } from "@/lib/supabase/owner";
 import { fetchOpenTables, fetchSales, summarizeSales, type SalesSummary } from "@/lib/finances";
 import {
   DELIVERY_LABELS,
-  FINANCE_PERIODS,
-  FINANCE_PERIOD_LABELS,
   PAYMENT_LABELS,
   formatCurrencyARS,
   parseFinancePeriod,
@@ -18,9 +17,6 @@ export const dynamic = "force-dynamic";
 interface FinancesPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
-
-const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
 
 const HEADER_BUTTON = `min-h-[44px] px-4 rounded-full border border-border-strong bg-surface text-sm font-semibold text-text-primary hover:bg-surface-2 transition-colors inline-flex items-center justify-center gap-2 ${FOCUS_RING}`;
 
@@ -34,26 +30,6 @@ const dayFormatter = new Intl.DateTimeFormat("es-AR", {
 
 function formatDayKey(day: string): string {
   return dayFormatter.format(new Date(`${day}T00:00:00Z`));
-}
-
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function formatPercent(value: number): string {
-  return `${value.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
-}
-
-/** Barra decorativa: el dato siempre está en texto al lado. */
-function Bar({ percent }: { percent: number }) {
-  return (
-    <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-surface-2 overflow-hidden">
-      <div
-        className="h-full rounded-full bg-brand"
-        style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
-      />
-    </div>
-  );
 }
 
 interface BreakdownRow {
@@ -282,6 +258,10 @@ export default async function FinancesPage({ searchParams }: FinancesPageProps) 
           <p className="mt-2 text-text-secondary">Cuánto vendiste, cómo te pagaron y qué salió más.</p>
         </div>
         <div className="shrink-0 flex flex-wrap gap-2">
+          <Link href={`/admin/finances/reportes?period=${period}`} className={HEADER_BUTTON}>
+            <ChartColumn className="w-4 h-4" aria-hidden="true" />
+            Reportes
+          </Link>
           <Link href="/admin/finances/caja" className={HEADER_BUTTON}>
             <Banknote className="w-4 h-4" aria-hidden="true" />
             Cierre de caja
@@ -294,28 +274,7 @@ export default async function FinancesPage({ searchParams }: FinancesPageProps) 
         </div>
       </header>
 
-      <nav aria-label="Período">
-        <ul className="grid grid-cols-4 gap-1 rounded-2xl bg-surface-2 p-1 border border-border">
-          {FINANCE_PERIODS.map((value) => {
-            const active = value === period;
-            return (
-              <li key={value}>
-                <Link
-                  href={`/admin/finances?period=${value}`}
-                  aria-current={active ? "page" : undefined}
-                  className={`min-h-[44px] px-1 rounded-xl text-sm flex items-center justify-center text-center whitespace-nowrap transition-colors ${FOCUS_RING} ${
-                    active
-                      ? "bg-surface text-brand-fg font-semibold shadow-xs"
-                      : "text-text-secondary hover:text-text-primary"
-                  }`}
-                >
-                  {FINANCE_PERIOD_LABELS[value]}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <PeriodNav basePath="/admin/finances" period={period} />
 
       {summary ? (
         <Kpis summary={summary} />

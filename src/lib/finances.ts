@@ -29,6 +29,8 @@ export interface Sale {
   origin: string;
   customer_name: string;
   delivery_type: string;
+  /** Copia del nombre de la zona; null si el pedido no tiene. */
+  delivery_zone: string | null;
   table_number: string | null;
   payment_method: string;
   subtotal: number;
@@ -61,7 +63,7 @@ const TOP_PRODUCTS = 5;
 /** `status` es nullable: un `.neq` solo descartaría los NULL. Para usar con `.or()`. */
 export const NOT_CANCELLED_FILTER = "status.is.null,status.neq.cancelled";
 
-const SALE_SELECT = `id, created_at, paid_at, status, origin, customer_name, delivery_type, table_number,
+const SALE_SELECT = `id, created_at, paid_at, status, origin, customer_name, delivery_type, delivery_zone, table_number,
   payment_method, subtotal, delivery_fee, total,
   order_items (product_id, product_name, quantity, subtotal)`;
 
@@ -126,6 +128,7 @@ export async function fetchSales(
       origin: row.origin,
       customer_name: row.customer_name,
       delivery_type: row.delivery_type,
+      delivery_zone: row.delivery_zone,
       table_number: row.table_number,
       payment_method: row.payment_method,
       subtotal: Number(row.subtotal),
@@ -200,25 +203,39 @@ function groupSales(sales: Sale[], keyOf: (sale: Sale) => string) {
   }));
 }
 
-/** Resumen puro de las ventas ya filtradas por `fetchSales`. */
-export function summarizeSales(sales: Sale[], range: Pick<PeriodRange, "dayKeys">): SalesSummary {
-  const total = sumOf(sales, "total");
-  const count = sales.length;
+export interface RankedProduct {
+  /** null: el producto ya no está en la carta. */
+  productId: string | null;
+  name: string;
+  units: number;
+  total: number;
+}
 
-  const days = new Map(groupSales(sales, (sale) => dayKeyAR(sale.soldAt)).map((d) => [d.key, d]));
-
+/** Productos vendidos, del que salió más al que salió menos. */
+export function rankProducts(sales: Sale[]): RankedProduct[] {
   // Al borrar un producto, order_items.product_id queda en NULL: ahí se agrupa por nombre
-  const products = new Map<string, { name: string; units: number; total: number }>();
+  const products = new Map<string, RankedProduct>();
   for (const sale of sales) {
     for (const item of sale.items) {
       const key = item.product_id ?? `name:${item.product_name.trim().toLowerCase()}`;
-      const product = products.get(key) ?? { name: "", units: 0, total: 0 };
+      const product = products.get(key) ?? { productId: item.product_id, name: "", units: 0, total: 0 };
       product.name = item.product_name; // ventas en orden cronológico: queda el último nombre
       product.units += item.quantity;
       product.total += item.subtotal;
       products.set(key, product);
     }
   }
+  return Array.from(products.values())
+    .sort((a, b) => b.units - a.units || b.total - a.total || a.name.localeCompare(b.name, "es"))
+    .map((product) => ({ ...product, total: round(product.total, 2) }));
+}
+
+/** Resumen puro de las ventas ya filtradas por `fetchSales`. */
+export function summarizeSales(sales: Sale[], range: Pick<PeriodRange, "dayKeys">): SalesSummary {
+  const total = sumOf(sales, "total");
+  const count = sales.length;
+
+  const days = new Map(groupSales(sales, (sale) => dayKeyAR(sale.soldAt)).map((d) => [d.key, d]));
 
   return {
     total,
@@ -247,10 +264,7 @@ export function summarizeSales(sales: Sale[], range: Pick<PeriodRange, "dayKeys"
         percent: percentOf(group.count, count),
       }))
       .sort((a, b) => b.count - a.count),
-    topProducts: Array.from(products.values())
-      .sort((a, b) => b.units - a.units || b.total - a.total || a.name.localeCompare(b.name, "es"))
-      .slice(0, TOP_PRODUCTS)
-      .map((product) => ({ ...product, total: round(product.total, 2) })),
+    topProducts: rankProducts(sales).slice(0, TOP_PRODUCTS),
   };
 }
 
