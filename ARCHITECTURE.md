@@ -11,7 +11,8 @@
    - Horarios automáticos (opcional, `stores.hours_mode`): en `manual` manda `is_open`; en `auto` el local abre según `opening_hours` (hora de Argentina) salvo pausa vigente (`closed_until`, "cerrar hasta el próximo turno"). La regla vive únicamente en `src/lib/openingHours.ts` (`getOpenState`) y se aplica en la carta, en `/api/orders`, en el panel y en `/superadmin`. Los pedidos de mostrador no dependen del horario.
    - Zonas de envío (opcional, tabla `delivery_zones`): sin zonas se cobra `stores.delivery_cost`; con zonas, el pedido a domicilio exige una zona del local y el costo sale de ella (`resolveDeliveryFee` en `src/lib/orders/pricing.ts`, usado por `/api/orders` y por los pedidos de mostrador). `orders.delivery_zone` guarda una copia del nombre.
 5. **Fase 3 — Plataforma:**
-   - Suscripción por local (`stores.is_active`, `paid_until`, `plan`). Suspendido o vencido: carta y pedidos web bloqueados; `/admin` sigue operativo. La regla vive únicamente en `src/lib/subscription.ts`.
+   - Suscripción por local (`stores.is_active`, `paid_until`, `plan`). Suspendido o vencido hace más de 5 días (`GRACE_DAYS`): carta y pedidos web bloqueados; `/admin` sigue operativo. La regla vive únicamente en `src/lib/subscription.ts`.
+   - Débito automático (opcional, `src/lib/billing/`, `/admin/suscripcion`): el dueño autoriza una `preapproval` de Mercado Pago. La autorización se guarda en `store_subscriptions` antes de llamar a Mercado Pago. El webhook `/api/webhooks/mercadopago` valida la firma, consulta el dato en Mercado Pago y acredita con `apply_subscription_payment` (idempotente por id de cobro, extiende `paid_until` un mes). Sin `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` y un precio, queda apagado y la renovación es manual.
    - `/superadmin`: alta de locales, suspensión/renovación y reseteo de contraseñas. Todo pasa por `requireSuperadmin()`.
    - Finanzas (`src/lib/finances.ts`): venta = pedido no cancelado y, si es de mesa, cobrado. Mesas por `paid_at`, el resto por `created_at`.
    - Reportes (`/admin/finances/reportes`, `src/lib/reports.ts`): pedidos por hora y por día de la semana, comparación con el tramo anterior equivalente, ranking de productos y zonas. Sólo lectura, sobre `fetchSales` (mismo criterio de venta).
@@ -19,7 +20,7 @@
 6. **Fuera de alcance:**
    - Comandera fiscal / integración con impresoras por driver.
    - Dominios personalizados por local (se usa ruta `/[storeSlug]`).
-   - Integración transaccional con pasarelas de pago (Mercado Pago es solo una etiqueta indicativa para transferencia).
+   - Integración transaccional con pasarelas de pago (en los pedidos, Mercado Pago es solo una etiqueta indicativa para transferencia).
    - Simuladores ficticios de progreso de cocina.
 
 ## Reglas de Seguridad Críticas
@@ -44,4 +45,6 @@
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (uso exclusivo en backend/route handlers)
 - `SUPERADMIN_EMAIL` (sólo servidor; vacía = nadie accede a `/superadmin`)
+- `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` (sólo servidor; vacías = sin débito automático)
+- `MP_PRICE_STANDARD`, `MP_PRICE_PRO` (precio mensual en pesos; vacío = ese plan no se ofrece)
 - `NEXT_PUBLIC_SITE_URL` (URL pública sin barra final para el QR; opcional: si falta se usa el host del request)

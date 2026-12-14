@@ -21,6 +21,8 @@ export interface SuperadminStore {
   paid_until: string | null;
   created_at: string | null;
   owner_email: string | null;
+  /** Tiene autorizado el débito con Mercado Pago. */
+  auto_billing: boolean;
 }
 
 export interface CreateStorePayload {

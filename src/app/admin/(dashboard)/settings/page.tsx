@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getOwnerContext } from "@/lib/supabase/owner";
 import { getSiteUrl } from "@/lib/siteUrl";
 import { StoreSettingsForm } from "@/components/admin/StoreSettingsForm";
@@ -46,6 +47,19 @@ export default async function AdminSettingsPage() {
       />
 
       <StoreQrCard slug={store.slug} url={`${siteUrl}/${store.slug}`} />
+
+      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border pt-6">
+        <div>
+          <p className="eyebrow text-text-tertiary">Suscripción</p>
+          <p className="mt-1 text-sm text-text-secondary">Tu plan, el vencimiento y los pagos.</p>
+        </div>
+        <Link
+          href="/admin/suscripcion"
+          className="min-h-[44px] px-4 rounded-full border border-border-strong bg-surface text-sm font-semibold text-text-primary hover:bg-surface-2 transition-colors inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          Ver mi suscripción
+        </Link>
+      </section>
 
       {/* En mobile el sidebar no tiene "cerrar sesión": queda acá, accesible en todas las pantallas */}
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-border pt-6">

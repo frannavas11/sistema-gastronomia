@@ -9,6 +9,7 @@ import {
   paidUntilFromDateInput,
   type StorePlan,
 } from "@/lib/subscription";
+import { cancelStoreBilling } from "@/lib/billing/subscriptions";
 import { slugError } from "@/lib/slug";
 import { generatePassword } from "@/lib/password";
 import { cleanWhatsAppNumber } from "@/lib/whatsapp";
@@ -337,15 +338,28 @@ async function updateStoreRow(
   return data;
 }
 
-/** Suspende o reactiva un local. No toca el vencimiento. */
+/** Suspende o reactiva un local. No toca el vencimiento. Al suspender corta el débito automático. */
 export async function setStoreActive(
   storeId: string,
   isActive: boolean,
-): Promise<ActionResult<{ is_active: boolean }>> {
+): Promise<ActionResult<{ is_active: boolean; warning?: string }>> {
   return superadminAction(async (db) => {
     const id = parseStoreId(storeId);
     if (typeof isActive !== "boolean") throw new Error("Datos inválidos.");
     const row = await updateStoreRow(db, id, { is_active: isActive });
+    if (!row.is_active) {
+      // Con el servicio cortado no se le puede seguir cobrando. El local ya quedó suspendido.
+      try {
+        await cancelStoreBilling(db, id);
+      } catch (err: unknown) {
+        console.error("[setStoreActive] Baja del débito:", errorMessage(err));
+        return {
+          is_active: row.is_active,
+          warning:
+            "El local quedó suspendido, pero no se pudo cancelar su débito automático: cancelalo desde tu cuenta de Mercado Pago.",
+        };
+      }
+    }
     return { is_active: row.is_active };
   });
 }

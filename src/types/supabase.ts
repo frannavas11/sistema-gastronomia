@@ -437,6 +437,53 @@ export type Database = {
           },
         ]
       }
+      store_subscriptions: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          init_point: string | null
+          mp_preapproval_id: string | null
+          payer_email: string
+          plan: string
+          status: string
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          init_point?: string | null
+          mp_preapproval_id?: string | null
+          payer_email: string
+          plan: string
+          status?: string
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          init_point?: string | null
+          mp_preapproval_id?: string | null
+          payer_email?: string
+          plan?: string
+          status?: string
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_subscriptions_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stores: {
         Row: {
           banner_url: string | null
@@ -509,6 +556,51 @@ export type Database = {
         }
         Relationships: []
       }
+      subscription_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          mp_invoice_id: string
+          mp_payment_id: string | null
+          paid_until: string | null
+          store_id: string
+          subscription_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          mp_invoice_id: string
+          mp_payment_id?: string | null
+          paid_until?: string | null
+          store_id: string
+          subscription_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          mp_invoice_id?: string
+          mp_payment_id?: string | null
+          paid_until?: string | null
+          store_id?: string
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_payments_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_payments_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "store_subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -523,6 +615,15 @@ export type Database = {
           p_store_id: string
         }
         Returns: string
+      }
+      apply_subscription_payment: {
+        Args: {
+          p_amount: number
+          p_invoice_id: string
+          p_payment_id: string
+          p_subscription_id: string
+        }
+        Returns: boolean
       }
       cash_session_summary: {
         Args: { p_session_id: string; p_store_id: string; p_until?: string }

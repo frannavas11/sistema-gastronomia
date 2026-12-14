@@ -23,11 +23,14 @@ export interface StoreSubscription {
 /** Lo mínimo que necesita la regla de disponibilidad. */
 export type SubscriptionState = Pick<StoreSubscription, "is_active" | "paid_until">;
 
-export type SubscriptionStatus = "active" | "expiring" | "expired" | "suspended";
+/** "grace": venció, pero la carta sigue funcionando hasta que terminen los días de gracia. */
+export type SubscriptionStatus = "active" | "expiring" | "grace" | "expired" | "suspended";
 
 /** Días de aviso antes del vencimiento. */
 export const EXPIRING_DAYS = 5;
-/** Días que suma cada renovación. */
+/** Días que la carta sigue funcionando después del vencimiento (cubre un cobro que falló). */
+export const GRACE_DAYS = 5;
+/** Días que suma cada renovación manual. */
 export const RENEWAL_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,9 +43,18 @@ function isExpired(paidUntil: string | null, now: Date): boolean {
   return paidUntil !== null && new Date(paidUntil).getTime() < now.getTime();
 }
 
+/** Momento en que se bloquea la carta: vencimiento + días de gracia, como ISO. */
+export function graceEndsAt(paidUntil: string): string {
+  return new Date(new Date(paidUntil).getTime() + GRACE_DAYS * DAY_MS).toISOString();
+}
+
+function isGraceOver(paidUntil: string | null, now: Date): boolean {
+  return paidUntil !== null && isExpired(graceEndsAt(paidUntil), now);
+}
+
 /** ¿El local puede mostrar la carta y recibir pedidos web? */
 export function isStoreAvailable(s: SubscriptionState, now: Date = new Date()): boolean {
-  return s.is_active !== false && !isExpired(s.paid_until, now);
+  return s.is_active !== false && !isGraceOver(s.paid_until, now);
 }
 
 /**
@@ -65,7 +77,8 @@ export function subscriptionStatus(
   now: Date = new Date(),
 ): SubscriptionStatus {
   if (s.is_active === false) return "suspended";
-  if (isExpired(s.paid_until, now)) return "expired";
+  if (isGraceOver(s.paid_until, now)) return "expired";
+  if (isExpired(s.paid_until, now)) return "grace";
   const days = daysUntilExpiry(s, now);
   return days !== null && days <= EXPIRING_DAYS ? "expiring" : "active";
 }

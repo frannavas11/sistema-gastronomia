@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { RENEWAL_DAYS, dateInputFromPaidUntil, type StorePlan } from "@/lib/subscription";
+import { GRACE_DAYS, RENEWAL_DAYS, dateInputFromPaidUntil, type StorePlan } from "@/lib/subscription";
 import type { SuperadminStore } from "@/types/superadmin";
 import { SubscriptionFields } from "./SubscriptionFields";
 import { SuperadminModal } from "./SuperadminModal";
@@ -47,6 +47,11 @@ export function ConfirmDialog({ kind, store, busy, onClose, onConfirm }: Confirm
   return (
     <SuperadminModal eyebrow={copy.eyebrow} title={store.name} busy={busy} onClose={onClose}>
       <p className="text-sm text-text-secondary">{copy.body}</p>
+      {kind === "suspend" && store.auto_billing && (
+        <p className="text-sm text-warning-fg">
+          También se cancela su débito automático. Si lo reactivás, el dueño tiene que autorizarlo de nuevo.
+        </p>
+      )}
       <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
         <button
           type="button"
@@ -112,7 +117,7 @@ export function EditSubscriptionModal({
           autoFocusPlan
         />
         <p role="status" className="text-xs text-warning-fg empty:hidden">
-          {inPast && "Esa fecha ya pasó: la carta y los pedidos web quedan bloqueados al guardar."}
+          {inPast && `Esa fecha ya pasó: la carta y los pedidos web se bloquean ${GRACE_DAYS} días después de ese día.`}
         </p>
         {!store.is_active && (
           <p className="text-xs text-text-secondary">

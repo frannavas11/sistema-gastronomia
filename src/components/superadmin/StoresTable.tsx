@@ -59,6 +59,7 @@ function expiryInfo(
   const date = formatDay(paidUntil);
   const status = subscriptionStatus({ is_active: true, paid_until: paidUntil }, now);
   if (status === "expired") return { date, label: "Vencido", tone: "error" };
+  if (status === "grace") return { date, label: "Vencido, en gracia", tone: "warning" };
   if (status === "expiring") {
     const days = daysUntilExpiry({ paid_until: paidUntil }, now) ?? 0;
     const label = days <= 0 ? "Vence hoy" : `Vence en ${days} ${days === 1 ? "día" : "días"}`;
@@ -102,6 +103,7 @@ function ExpiryCell({ store, now }: { store: SuperadminStore; now: Date }) {
     <div className="flex flex-wrap items-center gap-2">
       {info.date && <span className="text-sm text-text-primary tabular-nums">{info.date}</span>}
       <Badge tone={info.tone}>{info.label}</Badge>
+      {store.auto_billing && <Badge tone="success">Débito automático</Badge>}
     </div>
   );
 }
@@ -226,7 +228,8 @@ export function StoresTable({ stores, baseUrl, nowIso }: StoresTableProps) {
     const res = await run(store.id, () => setStoreActive(store.id, isActive));
     if (!res) return false;
     patch(store.id, { is_active: res.is_active });
-    toast.success(res.is_active ? `${store.name} está activo.` : `${store.name} quedó suspendido.`);
+    if (res.warning) toast.warning(res.warning, { duration: Infinity });
+    else toast.success(res.is_active ? `${store.name} está activo.` : `${store.name} quedó suspendido.`);
     return true;
   };
 

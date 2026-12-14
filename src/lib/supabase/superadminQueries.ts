@@ -51,10 +51,15 @@ export async function getSuperadminStores(): Promise<SuperadminStore[]> {
     rows.push(...page);
   }
 
-  const emails = await fetchOwnerEmails(
-    db,
-    rows.map((row) => row.owner_id),
-  );
+  const [emails, billing] = await Promise.all([
+    fetchOwnerEmails(
+      db,
+      rows.map((row) => row.owner_id),
+    ),
+    db.from("store_subscriptions").select("store_id").in("status", ["authorized", "paused"]),
+  ]);
+  if (billing.error) throw new Error(`Error al cargar las suscripciones: ${billing.error.message}`);
+  const autoBilling = new Set(billing.data.map((row) => row.store_id));
 
   const now = new Date();
   return rows
@@ -64,6 +69,7 @@ export async function getSuperadminStores(): Promise<SuperadminStore[]> {
       is_open: getOpenState({ is_open: row.is_open, hours_mode, opening_hours, closed_until }, now).isOpen,
       plan: isStorePlan(plan) ? plan : ("standard" as const),
       owner_email: emails.get(owner_id) ?? null,
+      auto_billing: autoBilling.has(row.id),
     }))
     .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
 }
