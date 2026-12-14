@@ -13,6 +13,7 @@ export {
   cancelOrder,
   updateOrderStatus,
 } from "./orders";
+export { openCashSession, addCashMovement, closeCashSession } from "./cash";
 export {
   createCategory,
   updateCategory,

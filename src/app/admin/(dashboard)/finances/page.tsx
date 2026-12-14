@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle, Banknote, Download } from "lucide-react";
 import { NoStoreNotice } from "@/components/admin/NoStoreNotice";
 import { getOwnerContext } from "@/lib/supabase/owner";
 import { fetchOpenTables, fetchSales, summarizeSales, type SalesSummary } from "@/lib/finances";
@@ -21,6 +21,8 @@ interface FinancesPageProps {
 
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
+
+const HEADER_BUTTON = `min-h-[44px] px-4 rounded-full border border-border-strong bg-surface text-sm font-semibold text-text-primary hover:bg-surface-2 transition-colors inline-flex items-center justify-center gap-2 ${FOCUS_RING}`;
 
 // La clave del día ya está en hora AR: se formatea en UTC para no correrla
 const dayFormatter = new Intl.DateTimeFormat("es-AR", {
@@ -279,14 +281,17 @@ export default async function FinancesPage({ searchParams }: FinancesPageProps) 
           <h1 className="mt-2 font-serif text-4xl sm:text-5xl text-text-primary tracking-tight">Finanzas</h1>
           <p className="mt-2 text-text-secondary">Cuánto vendiste, cómo te pagaron y qué salió más.</p>
         </div>
-        {/* <a> y no Link: es una descarga. Sin `download`: si falla, se ve el error */}
-        <a
-          href={`/admin/finances/export?period=${period}`}
-          className={`shrink-0 min-h-[44px] px-4 rounded-full border border-border-strong bg-surface text-sm font-semibold text-text-primary hover:bg-surface-2 transition-colors inline-flex items-center justify-center gap-2 ${FOCUS_RING}`}
-        >
-          <Download className="w-4 h-4" aria-hidden="true" />
-          Exportar CSV
-        </a>
+        <div className="shrink-0 flex flex-wrap gap-2">
+          <Link href="/admin/finances/caja" className={HEADER_BUTTON}>
+            <Banknote className="w-4 h-4" aria-hidden="true" />
+            Cierre de caja
+          </Link>
+          {/* <a> y no Link: es una descarga. Sin `download`: si falla, se ve el error */}
+          <a href={`/admin/finances/export?period=${period}`} className={HEADER_BUTTON}>
+            <Download className="w-4 h-4" aria-hidden="true" />
+            Exportar CSV
+          </a>
+        </div>
       </header>
 
       <nav aria-label="Período">

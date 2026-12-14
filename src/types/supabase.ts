@@ -14,6 +14,100 @@ export type Database = {
   }
   public: {
     Tables: {
+      cash_movements: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          kind: string
+          reason: string
+          session_id: string
+          store_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          kind: string
+          reason: string
+          session_id: string
+          store_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          kind?: string
+          reason?: string
+          session_id?: string
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_movements_session_store_fkey"
+            columns: ["session_id", "store_id"]
+            isOneToOne: false
+            referencedRelation: "cash_sessions"
+            referencedColumns: ["id", "store_id"]
+          },
+        ]
+      }
+      cash_sessions: {
+        Row: {
+          cash_orders: number | null
+          cash_sales: number | null
+          closed_at: string | null
+          counted_amount: number | null
+          difference: number | null
+          expected_amount: number | null
+          id: string
+          movements_in: number | null
+          movements_out: number | null
+          note: string | null
+          opened_at: string
+          opening_amount: number
+          store_id: string
+        }
+        Insert: {
+          cash_orders?: number | null
+          cash_sales?: number | null
+          closed_at?: string | null
+          counted_amount?: number | null
+          difference?: never
+          expected_amount?: number | null
+          id?: string
+          movements_in?: number | null
+          movements_out?: number | null
+          note?: string | null
+          opened_at?: string
+          opening_amount: number
+          store_id: string
+        }
+        Update: {
+          cash_orders?: number | null
+          cash_sales?: number | null
+          closed_at?: string | null
+          counted_amount?: number | null
+          difference?: never
+          expected_amount?: number | null
+          id?: string
+          movements_in?: number | null
+          movements_out?: number | null
+          note?: string | null
+          opened_at?: string
+          opening_amount?: number
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_sessions_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       categories: {
         Row: {
           created_at: string | null
@@ -420,6 +514,34 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_cash_movement: {
+        Args: {
+          p_amount: number
+          p_kind: string
+          p_reason: string
+          p_session_id: string
+          p_store_id: string
+        }
+        Returns: string
+      }
+      cash_session_summary: {
+        Args: { p_session_id: string; p_store_id: string; p_until?: string }
+        Returns: {
+          cash_orders: number
+          cash_sales: number
+          movements_in: number
+          movements_out: number
+        }[]
+      }
+      close_cash_session: {
+        Args: {
+          p_counted: number
+          p_note: string
+          p_session_id: string
+          p_store_id: string
+        }
+        Returns: Database["public"]["Tables"]["cash_sessions"]["Row"]
+      }
       create_order: {
         Args: { p_items: Json; p_order: Json }
         Returns: number

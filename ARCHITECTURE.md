@@ -14,6 +14,7 @@
    - Suscripción por local (`stores.is_active`, `paid_until`, `plan`). Suspendido o vencido: carta y pedidos web bloqueados; `/admin` sigue operativo. La regla vive únicamente en `src/lib/subscription.ts`.
    - `/superadmin`: alta de locales, suspensión/renovación y reseteo de contraseñas. Todo pasa por `requireSuperadmin()`.
    - Finanzas (`src/lib/finances.ts`): venta = pedido no cancelado y, si es de mesa, cobrado. Mesas por `paid_at`, el resto por `created_at`.
+   - Cierre de caja (opcional, `/admin/finances/caja`, tablas `cash_sessions` y `cash_movements`): una sola caja abierta por local. Los totales salen de `cash_session_summary` (mismo criterio de venta que `finances.ts`, sólo efectivo: si cambia uno, cambiar el otro) y `close_cash_session` los congela al cerrar. Movimientos sólo vía `add_cash_movement`; no se editan ni se borran.
 6. **Fuera de alcance:**
    - Comandera fiscal / integración con impresoras por driver.
    - Dominios personalizados por local (se usa ruta `/[storeSlug]`).
